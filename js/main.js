@@ -44,6 +44,17 @@
       console.error('init failed', e);
     }
 
+    /* service worker powers background system notifications */
+    if (LL.registerSW) LL.registerSW();
+    if ('serviceWorker' in navigator){
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'll-open-chat'){
+          switchTab('chat');
+          if (LL.chat && LL.chat.scrollBottom) LL.chat.scrollBottom(true);
+        }
+      });
+    }
+
     /* random opponent status */
     if (LL.state && LL.state.statuses && LL.state.statuses.length){
       LL.state.them.status = LL.pick(LL.state.statuses);

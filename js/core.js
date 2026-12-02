@@ -36,6 +36,8 @@
   const WD = ['周日','周一','周二','周三','周四','周五','周六'];
   LL.fmtDate = (ts) => { const d = new Date(ts); return `${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}`; };
   LL.fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth()+1}月${d.getDate()}日`; };
+  LL.dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
+  LL.fmtDayFull = (ts) => { const d = new Date(ts); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`; };
   LL.fmtFull = (ts) => { const d = new Date(ts); return `${d.getFullYear()}.${pad2(d.getMonth()+1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   LL.todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
   LL.fmtBytes = (n) => {
@@ -322,14 +324,30 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#0f0f13' : '#f6f3ed');
   };
+  const FONT_FORMATS = { ttf:'truetype', ttc:'truetype', otf:'opentype', woff:'woff', woff2:'woff2' };
+  const NOT_FONT = /^(png|jpe?g|gif|webp|svg|ico|bmp|avif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|zip|json|js|html?)$/i;
+  function fontUrlExt(url){
+    try {
+      const path = new URL(url, location.href).pathname;
+      const m = path.match(/\.([a-z0-9]+)$/i);
+      return m ? m[1].toLowerCase() : '';
+    } catch(e){ return ''; }
+  }
   function fontCss(input, family){
     const t = String(input || '').trim();
     if (!t) return '';
-    if (/^https?:\/\/.+\.(woff2?|ttf|otf)(\?.*)?$/i.test(t)){
-      return `@font-face{font-family:'${family}';src:url('${t}');font-display:swap;}`;
+    /* anything that is not a plain URL is treated as raw CSS */
+    if (!/^https?:\/\/\S+$/i.test(t)) return t;
+    /* Google Fonts and other stylesheet links */
+    if (/[?&](family|text)=/i.test(t) || fontUrlExt(t) === 'css') return `@import url('${t}');`;
+    const ext = fontUrlExt(t);
+    if (NOT_FONT.test(ext)) return '';
+    const fmt = FONT_FORMATS[ext];
+    if (fmt){
+      return `@font-face{font-family:'${family}';src:url('${t}') format('${fmt}');font-weight:normal;font-style:normal;font-display:swap;}`;
     }
-    if (/^https?:\/\/.+\.css(\?.*)?$/i.test(t)) return `@import url('${t}');`;
-    return t;
+    /* direct file link without a usable extension: let the browser sniff it */
+    return `@font-face{font-family:'${family}';src:url('${t}');font-display:swap;}`;
   }
   LL.applyFonts = function(){
     if (!LL.state) return;
@@ -344,12 +362,16 @@
       uiCss = fontCss(s.customUiCss, 'LLCustomUI');
       ui = `'LLCustomUI',${base}`;
     }
+    /* a custom system font also applies to bubbles unless a bubble font is set */
+    bubble = ui;
     if (s.customBubbleCss && String(s.customBubbleCss).trim()){
       bubbleCss = fontCss(s.customBubbleCss, 'LLCustomBubble');
       bubble = `'LLCustomBubble',${ui}`;
     }
     document.documentElement.style.setProperty('--font-ui', ui);
     document.documentElement.style.setProperty('--font-bubble', bubble);
+    const hasBubbleStyle = /\.message-(sent|received)\b/.test(String(s.customBubbleCss || ''));
+    document.documentElement.classList.toggle('has-custom-bubble', hasBubbleStyle);
     let el = document.getElementById('ll-ui-font');
     if (!el){ el = document.createElement('style'); el.id = 'll-ui-font'; document.head.appendChild(el); }
     el.textContent = uiCss;
@@ -358,11 +380,22 @@
     el2.textContent = bubbleCss;
   };
   LL.applyChatBg = function(){
-    const wall = document.getElementById('chatBg');
-    if (!wall || !LL.state) return;
+    if (!LL.state) return;
     const bg = LL.state.settings.chatBg;
-    if (bg){ wall.style.backgroundImage = `url("${bg}")`; wall.style.backgroundSize = 'cover'; wall.style.backgroundPosition = 'center'; }
-    else { wall.style.backgroundImage = ''; wall.style.backgroundSize = ''; wall.style.backgroundPosition = ''; }
+    const walls = [document.getElementById('chatBg'), document.querySelector('.home-wall')].filter(Boolean);
+    walls.forEach(wall => {
+      if (bg){
+        wall.style.backgroundImage = `url("${bg}")`;
+        wall.style.backgroundSize = 'cover';
+        wall.style.backgroundPosition = 'center';
+        wall.style.backgroundRepeat = 'no-repeat';
+      } else {
+        wall.style.backgroundImage = '';
+        wall.style.backgroundSize = '';
+        wall.style.backgroundPosition = '';
+        wall.style.backgroundRepeat = '';
+      }
+    });
   };
   LL.applyWidgetBg = function(){
     const widget = document.getElementById('homeWidget');
@@ -417,7 +450,7 @@
         .replace(/\{me\}/g, me)
         .replace(/\{them\}/g, them);
     }
-    return `${them} 与 ${me} 在一起的第 ${days} 天`;
+    return `${them}与${me}在一起的第${days}天`;
   };
   LL.applyDecor = function(){
     const top = document.getElementById('homeTop');
@@ -617,21 +650,34 @@
   };
 
   /* ---------------- quota / notifications / misc ---------------- */
+  let swPromise = null;
+  LL.registerSW = function(){
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    if (!swPromise){
+      swPromise = navigator.serviceWorker.register('./sw.js', {scope:'./'}).catch(() => null);
+    }
+    return swPromise;
+  };
   LL.requestNotify = async function(){
     if (!('Notification' in window)) { LL.toast('当前浏览器不支持通知', 'warn'); return false; }
     try {
       const p = await Notification.requestPermission();
+      if (p === 'granted') await LL.registerSW();
       return p === 'granted';
     } catch(e){ return false; }
   };
   LL.notify = function(title, body, icon){
     if (!LL.state || !LL.state.settings.notify) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    try {
-      const opt = {body: body || '', silent: false, tag: 'love-link'};
-      if (icon && /^(data:|https?:)/.test(icon)) opt.icon = icon;
-      new Notification(title || LL.state.them.name, opt);
-    } catch(e){}
+    const name = title || LL.state.them.name;
+    const opt = {body: body || '', silent: false, tag: 'love-link', renotify: true, data: {ts: Date.now()}};
+    if (icon && /^(data:|https?:|blob:)/.test(icon)) opt.icon = icon;
+    const fallback = () => { try { new Notification(name, opt); } catch(e){} };
+    if (!('serviceWorker' in navigator)){ fallback(); return; }
+    LL.registerSW().then(reg => {
+      if (reg && reg.showNotification) return reg.showNotification(name, opt).catch(fallback);
+      fallback();
+    }).catch(fallback);
   };
 
   /* ---------------- files ---------------- */

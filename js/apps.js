@@ -42,7 +42,6 @@
                 ${fonts.map(([k,label]) => `<option value="${k}"${set.fontFamily===k?' selected':''}>${label}</option>`).join('')}
               </select>
             </div>
-            <div class="set-row"><div class="set-label">显示昵称</div>${sw('showName')}</div>
             <div class="set-row"><div class="set-label">显示头像</div>${sw('showAvatar')}</div>
             <div class="set-row">
               <div class="set-label">美化<small>状态栏、功能图标</small></div>
@@ -114,11 +113,11 @@
           <div class="settings-card">
             <div class="set-row col">
               <div class="set-label">系统字体 CSS / 链接</div>
-              <div class="set-stack"><textarea class="input" data-css="customUiCss" placeholder="@font-face { … }">${esc(set.customUiCss)}</textarea></div>
+              <div class="set-stack"><textarea class="input" data-css="customUiCss" placeholder="https://…/font.ttf 或 @font-face { … }">${esc(set.customUiCss)}</textarea></div>
             </div>
             <div class="set-row col">
-              <div class="set-label">气泡字体 CSS / 链接</div>
-              <div class="set-stack"><textarea class="input" data-css="customBubbleCss" placeholder="@font-face { … }">${esc(set.customBubbleCss)}</textarea></div>
+              <div class="set-label">气泡 CSS / 链接</div>
+              <div class="set-stack"><textarea class="input" data-css="customBubbleCss" placeholder="https://…/font.ttf 或气泡 CSS">${esc(set.customBubbleCss)}</textarea></div>
             </div>
             <div class="set-row">
               <div class="set-label">聊天背景</div>
@@ -132,7 +131,7 @@
 
           <div class="settings-title">Sound &amp; Notice</div>
           <div class="settings-card">
-            <div class="set-row"><div class="set-label">系统通知</div>${sw('notify')}</div>
+            <div class="set-row"><div class="set-label">系统通知<small>离开页面后仍会提醒</small></div>${sw('notify')}</div>
             <div class="set-row"><div class="set-label">发送音效</div>${sw('sound')}</div>
             <div class="set-row"><div class="set-label">随机音效</div>${sw('soundRandom')}</div>
             <div id="soundList"></div>
@@ -218,7 +217,7 @@
             }
             set[key] = v;
             LL.save();
-            if (['showName','showAvatar','showTime','showRead'].includes(key)) LL.chat.render();
+            if (['showAvatar','showTime','showRead'].includes(key)) LL.chat.render();
             if (key === 'proactive') LL.chat.restartProactive();
           });
         });
@@ -244,13 +243,24 @@
           });
         });
 
-        /* custom font css */
+        /* custom font css / bubble css */
         content.querySelectorAll('[data-css]').forEach(ta => {
           const key = ta.dataset.css;
-          ta.addEventListener('change', () => {
+          ta.addEventListener('change', async () => {
+            const val = ta.value.trim();
             set[key] = ta.value;
             LL.save(); LL.applyFonts();
-            LL.toast('字体已应用', 'good');
+            const isFontLink = /^https?:\/\/\S+$/i.test(val) && /\.(ttf|ttc|otf|woff2?)(\?|#|$)/i.test(val);
+            if (!isFontLink){ LL.toast('样式已应用', 'good'); return; }
+            const family = key === 'customUiCss' ? 'LLCustomUI' : 'LLCustomBubble';
+            LL.toast('字体加载中…');
+            try {
+              await document.fonts.load(`16px '${family}'`);
+              const ok = document.fonts.check(`16px '${family}'`);
+              LL.toast(ok ? '字体已加载' : '字体加载失败，已回退默认字体', ok ? 'good' : 'warn');
+            } catch(e){
+              LL.toast('字体加载失败，已回退默认字体', 'warn');
+            }
           });
         });
 

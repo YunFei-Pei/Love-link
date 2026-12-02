@@ -43,10 +43,18 @@
 .home-wall{
   position:absolute;inset:0;z-index:0;overflow:hidden;
   background:
-    radial-gradient(90% 70% at 100% 0%, #ffd9e2 0%, transparent 58%),
-    radial-gradient(80% 60% at 0% 30%, #e3dcff 0%, transparent 60%),
-    radial-gradient(90% 70% at 40% 100%, #d3f6e3 0%, transparent 62%),
-    linear-gradient(155deg,#f9f5ee 0%,#f4eee6 45%,#f7f0ea 100%);
+    radial-gradient(120% 80% at 100% 0%, rgba(255,214,224,.85) 0%, transparent 55%),
+    radial-gradient(100% 70% at 0% 100%, rgba(206,244,224,.85) 0%, transparent 55%),
+    radial-gradient(90% 60% at 15% 10%, rgba(228,220,255,.55) 0%, transparent 60%),
+    linear-gradient(160deg,#f8f5ef 0%,#f2eee6 52%,#f6f1e9 100%);
+  background-size:cover;background-position:center;
+}
+:root[data-theme="dark"] .home-wall{
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(72,38,52,.8) 0%, transparent 55%),
+    radial-gradient(100% 70% at 0% 100%, rgba(24,64,50,.8) 0%, transparent 55%),
+    radial-gradient(90% 60% at 15% 10%, rgba(48,40,78,.5) 0%, transparent 60%),
+    linear-gradient(160deg,#111116 0%,#0d0d11 52%,#121116 100%);
 }
 :root[data-theme="dark"] .home-wall{
   background:
@@ -77,14 +85,6 @@
   background-size:cover;background-position:center;
   box-shadow:0 14px 34px rgba(70,55,42,.14);
   overflow:hidden;
-}
-.home-top.has-status::before{
-  content:"";position:absolute;inset:0;border-radius:inherit;
-  background:linear-gradient(135deg,rgba(249,246,240,.84),rgba(246,241,234,.48));
-  backdrop-filter:blur(1.5px);
-}
-:root[data-theme="dark"] .home-top.has-status::before{
-  background:linear-gradient(135deg,rgba(16,16,20,.78),rgba(16,16,20,.46));
 }
 .home-top.has-status > *{position:relative;z-index:1}
 .home-greeting{font-size:.76rem;letter-spacing:.28em;color:var(--text-2);margin-bottom:4px;padding-left:2px}

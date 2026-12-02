@@ -69,7 +69,7 @@
       </div>
       <div class="field" style="margin-top:12px">
         <label>显示文案</label>
-        <input class="input" id="wgTitle" maxlength="60" placeholder="留空使用：TA 与 我 在一起的第 X 天" value="${esc(meta.togetherTitle || '')}">
+        <input class="input" id="wgTitle" maxlength="60" placeholder="留空使用：TA与我在一起的第X天" value="${esc(meta.togetherTitle || '')}">
       </div>
       <div class="field" style="margin-top:12px">
         <label>背景图片</label>

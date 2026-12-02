@@ -20,7 +20,6 @@
   let answerToken = 0;
   let call = null;
 
-  const FALLBACK = ['嗯嗯。', '我在的。', '然后呢？', '你继续说，我在听。'];
   const OPP_EMOJI = ['🥰','😘','🌙','✨','🫶','💗','🌸','☁️','🍰','🎧','🫧','🥺','😴','🌷','💌','🕯️','🌿','🍒','🧸','🦋','🌈','☕️','🎀','💫'];
   const OPP_KAO = ['(๑•̀ㅂ•́)و✧','(*≧ω≦)','(｡•́︿•̀｡)','(づ￣ ³￣)づ','( ˘ ³˘)♥','(ꈍᴗꈍ)','(๑>؂<๑)','(´;ω;｀)','(＾▽＾)','(≧∇≦)ﾉ','(｡･ω･｡)ﾉ♡','(っ˘ω˘ς )'];
 
@@ -112,7 +111,7 @@
     const msgs = s.chat.messages;
     const stick = force === true || nearBottom();
     let html = '';
-    let lastTs = 0;
+    let lastDay = '';
     const lastMe = msgs.slice().reverse().find(m => m.from === 'me');
     const lastMeId = lastMe ? lastMe.id : null;
     const shownReceipt = !!(lastMe && lastMe.read && set.showRead);
@@ -120,10 +119,11 @@
     let prevFrom = null;
     let prevTs = 0;
     msgs.forEach((m, i) => {
-      if (set.showTime && (i === 0 || (m.ts - lastTs) > 5 * 60 * 1000)){
-        html += `<div class="time-divider">${esc(LL.fmtFull(m.ts))}</div>`;
+      const day = LL.dayKey(m.ts);
+      if (set.showTime && day !== lastDay){
+        html += `<div class="time-divider">${esc(LL.fmtDayFull(m.ts))}</div>`;
       }
-      lastTs = m.ts;
+      lastDay = day;
       if (m.type === 'system' || m.type === 'pat' || m.type === 'call'){
         const ico = m.type === 'call' ? LL.icon('phone') : '';
         html += `<div class="sys-msg ${m.type === 'pat' ? 'pat' : ''}${m.type === 'call' ? ' call' : ''}">${ico}<span>${esc(m.text)}</span></div>`;
@@ -134,15 +134,14 @@
       const me = m.from === 'me';
       const b = bubbleHTML(m);
       const showAvatar = set.showAvatar;
+      const customBubble = b.cls === '' ? (me ? 'message-sent' : 'message-received') : '';
       const grouped = prevFrom === m.from && (m.ts - prevTs) < 3 * 60 * 1000;
-      const showName = set.showName && !grouped;
       const isLastRead = set.showRead && me && m.read && m.id === lastMeId;
-      html += `<div class="msg ${me ? 'me' : 'them'}${showAvatar ? '' : ' hide-avatar'}${showName ? '' : ' hide-name'}${grouped ? ' grouped' : ''}" data-id="${m.id}">
+      html += `<div class="msg ${me ? 'me' : 'them'}${showAvatar ? '' : ' hide-avatar'}${grouped ? ' grouped' : ''}" data-id="${m.id}">
         ${showAvatar ? LL.avatarHTML(me ? s.me : s.them) : ''}
         <div class="msg-main">
-          ${showName ? `<div class="msg-name">${esc(me ? s.me.name : s.them.name)}</div>` : ''}
-          <div class="bubble ${b.cls}">${b.inner}</div>
-          <div class="msg-time">${esc(LL.fmtTime(m.ts))}</div>
+          <div class="bubble ${customBubble} ${b.cls}">${b.inner}${b.cls === '' ? '<span class="bubble-tail" aria-hidden="true"></span>' : ''}</div>
+          ${set.showTime ? `<div class="msg-time">${esc(LL.fmtTime(m.ts))}</div>` : ''}
           ${isLastRead && shownReceipt ? receiptHTML() : ''}
         </div>
       </div>`;
@@ -244,7 +243,7 @@
 
   function buildReplyTexts(){
     const pool = eligibleCards();
-    if (!pool.length) return [LL.pick(FALLBACK)];
+    if (!pool.length) return [];
     const set = settings();
     const used = new Set();
     if (set.multiSentence){
@@ -258,10 +257,10 @@
       if (set.merge && (set.mergeCount || 1) > 1){
         const n = LL.clamp(LL.randInt(1, set.mergeCount), 1, 10);
         const cards = takeCards(pool, n, used);
-        out.push(cards.length ? combineCards(cards) : LL.pick(FALLBACK));
+        if (cards.length) out.push(combineCards(cards));
       } else {
         const cards = takeCards(pool, 1, used);
-        out.push(cards.length ? cards[0].text : LL.pick(FALLBACK));
+        if (cards.length) out.push(cards[0].text);
       }
     }
     return out;
@@ -280,6 +279,7 @@
   async function runReply(){
     const token = ++seqToken;
     const texts = buildReplyTexts();
+    if (!texts.length){ replyPending = false; return; }
     const quote = pickQuote();
     replyPending = true;
     for (let i = 0; i < texts.length; i++){
@@ -297,13 +297,18 @@
     replyPending = false;
   }
 
+  function replyDelayMs(){
+    const set = settings();
+    const min = LL.clamp(set.delayMin, 1, 240);
+    const max = LL.clamp(set.delayMax, 1, 240);
+    return LL.randInt(Math.min(min, max), Math.max(min, max)) * 1000;
+  }
+
   function triggerReply(){
     if (!st()) return;
     if (replyPending){ return; }
     const set = settings();
-    const min = LL.clamp(set.delayMin, 1, 240);
-    const max = LL.clamp(set.delayMax, 1, 240);
-    const delayMs = LL.randInt(Math.min(min, max), Math.max(min, max)) * 1000;
+    const delayMs = replyDelayMs();
     replyPending = true;
 
     if (set.readIgnore && Math.random() * 100 < LL.clamp(set.readIgnoreRate, 0, 100)){
@@ -343,17 +348,49 @@
 
   async function proactiveSend(){
     if (replyPending || typing){ scheduleProactive(); return; }
-    if (Math.random() < 0.13){ patThemToMe(); return; }
+    if (Math.random() < patChance()){ patThemToMe(); return; }
     if (Math.random() < 0.10){ startIncomingCall(); return; }
     replyPending = true;
     typing = true;
     render();
-    await LL.sleep(LL.randInt(1200, 2800));
+    await LL.sleep(replyDelayMs());
     typing = false;
     await runReply();
   }
 
+  /* ---------------- poke: partner sends 1-3 messages ---------------- */
+  let poking = false;
+  async function pokeBurst(){
+    if (!st() || poking) return;
+    if (replyPending || typing){ LL.toast('TA 正在输入…'); return; }
+    const pool = eligibleCards();
+    if (!pool.length){ LL.toast('字卡库还是空的', 'warn'); return; }
+    poking = true;
+    replyPending = true;
+    const n = LL.randInt(1, 3);
+    const used = new Set();
+    try {
+      for (let i = 0; i < n; i++){
+        typing = true;
+        render();
+        await LL.sleep(replyDelayMs());
+        typing = false;
+        const cards = takeCards(pool, 1, used);
+        if (!cards.length) break;
+        pushThemMessage(cards[0].text);
+        if (i < n - 1) await LL.sleep(LL.randInt(420, 900));
+      }
+    } finally {
+      typing = false;
+      replyPending = false;
+      poking = false;
+      render();
+    }
+    if (LL.chat && LL.chat.scrollBottom) LL.chat.scrollBottom(true);
+  }
+
   /* ---------------- pat ---------------- */
+  function patChance(){ return LL.randInt(3, 5) / 100; }
   function patEmojiMine(){
     const v = String((settings().patEmojiMine || settings().patEmoji || settings().patEmojiFirst || '🥰') || '').trim();
     return v || '🥰';
@@ -395,7 +432,7 @@
     const av = $('#chatAvatarBtn');
     if (av){ av.classList.remove('patting'); void av.offsetWidth; av.classList.add('patting'); }
     if (navigator.vibrate){ try { navigator.vibrate(18); } catch(e){} }
-    if (Math.random() < 0.42){
+    if (Math.random() < patChance()){
       setTimeout(() => { if (st()) patThemToMe(); }, LL.randInt(1500, 3200));
     }
   }
@@ -464,6 +501,13 @@
     });
     const callBtn = $('#callBtn');
     if (callBtn) callBtn.addEventListener('click', () => startCall(true));
+    const pokeBtn = $('#pokeBtn');
+    if (pokeBtn) pokeBtn.addEventListener('click', () => {
+      pokeBtn.classList.remove('poking');
+      void pokeBtn.offsetWidth;
+      pokeBtn.classList.add('poking');
+      pokeBurst();
+    });
     const sendBtn = $('#sendBtn');
     if (sendBtn) sendBtn.addEventListener('click', sendFromInput);
     $('#emojiBtn').addEventListener('click', () => toggleEmoji());
@@ -898,8 +942,7 @@
   function answerText(question){
     if (question.type === 'text'){
       const pool = eligibleCards();
-      if (pool.length) return LL.pick(pool).text;
-      return LL.pick(FALLBACK);
+      return pool.length ? LL.pick(pool).text : '';
     }
     if (question.type === 'single'){
       return LL.pick(question.options || []) || '都可以。';
@@ -926,6 +969,7 @@
       if (token !== answerToken) return;
       typing = false;
       const ans = answerText(question);
+      if (!ans){ render(); return; }
       pushThemMessage(ans, {
         type:'answer',
         answer: ans,
@@ -953,7 +997,10 @@
     const s = st();
     const layer = LL.el('div', 'call-layer');
     const voiceBg = String((s.settings && s.settings.callVoiceBg) || '');
-    layer.style.background = voiceBg ? `url("${voiceBg}")` : '';
+    if (voiceBg){
+      layer.classList.add('has-bg');
+      layer.style.backgroundImage = `url("${voiceBg}")`;
+    }
     layer.innerHTML = `
       <div class="call-top">
         <button class="call-minimize" id="callMinBtn" aria-label="缩小">${LL.icon('minimize')}</button>
@@ -970,7 +1017,10 @@
         <div class="cv-avatar">${LL.avatarHTML(s.them)}</div>
       </div>
       <div class="call-actions">
-        <button class="call-hangup" id="callHangup" aria-label="挂断">${LL.icon('phone')}</button>
+        <div class="call-act-row">
+          <button class="call-hangup" id="callHangup" aria-label="挂断">${LL.icon('phone')}</button>
+          ${fromMe ? '' : `<button class="call-answer" id="callAnswer" aria-label="接听">${LL.icon('phone')}</button>`}
+        </div>
       </div>`;
     const mini = LL.el('div', 'call-mini');
     mini.innerHTML = `<span class="cm-dot"></span><span class="cm-avatar">${LL.avatarHTML(s.them)}</span>
@@ -983,10 +1033,21 @@
 
     $q('#callMinBtn').onclick = minimizeCall;
     $q('#callHangup').onclick = endCall;
+    const answerBtn = $q('#callAnswer');
+    if (answerBtn) answerBtn.onclick = answerCall;
     initMiniDrag(mini);
-    if (!fromMe) call.layer.classList.add('incoming');
+    if (!fromMe){
+      call.layer.classList.add('incoming');
+    } else {
+      call.answerTimer = setTimeout(connectCall, LL.randInt(1900, 3600));
+    }
+  }
 
-    call.answerTimer = setTimeout(connectCall, LL.randInt(1900, 3600));
+  function answerCall(){
+    if (!call || call.connected) return;
+    clearTimeout(call.answerTimer);
+    call.layer.classList.remove('incoming');
+    connectCall();
   }
 
   function startIncomingCall(){
@@ -996,13 +1057,22 @@
   function applyCallBgs(){
     if (!call) return;
     const voiceBg = String((st().settings && st().settings.callVoiceBg) || '');
-    call.layer.style.background = voiceBg ? `url("${voiceBg}")` : '';
+    if (voiceBg){
+      call.layer.classList.add('has-bg');
+      call.layer.style.backgroundImage = `url("${voiceBg}")`;
+    } else {
+      call.layer.classList.remove('has-bg');
+      call.layer.style.backgroundImage = '';
+    }
   }
 
   function connectCall(){
     if (!call) return;
     call.connected = true;
     call.layer.classList.add('connected');
+    call.layer.classList.remove('incoming');
+    const answerBtn = call.layer.querySelector('#callAnswer');
+    if (answerBtn) answerBtn.remove();
     const state = call.layer.querySelector('#callState');
     const status = call.layer.querySelector('#callStatus');
     if (state) state.textContent = '语音通话';
@@ -1129,6 +1199,7 @@
     start, render, triggerReply, patMeToThem, sendText, sendImage, sendSticker,
     pushQuestion, scheduleAnswer, stopTimers, restartProactive: scheduleProactive,
     closePanels: closeEmoji, scrollBottom, startCall, startIncomingCall, applyCallBgs,
+    poke: pokeBurst,
     system: (text) => pushSystem(text, 'system'),
     get typing(){ return typing; }
   };
