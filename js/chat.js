@@ -19,6 +19,8 @@
   let pressTimer = null;
   let answerToken = 0;
   let call = null;
+  let ringAudio = null;
+  let pendingQuote = null;
 
   const OPP_EMOJI = ['🥰','😘','🌙','✨','🫶','💗','🌸','☁️','🍰','🎧','🫧','🥺','😴','🌷','💌','🕯️','🌿','🍒','🧸','🦋','🌈','☕️','🎀','💫'];
   const OPP_KAO = ['(๑•̀ㅂ•́)و✧','(*≧ω≦)','(｡•́︿•̀｡)','(づ￣ ³￣)づ','( ˘ ³˘)♥','(ꈍᴗꈍ)','(๑>؂<๑)','(´;ω;｀)','(＾▽＾)','(≧∇≦)ﾉ','(｡･ω･｡)ﾉ♡','(っ˘ω˘ς )'];
@@ -73,7 +75,8 @@
   function bubbleHTML(m){
     let inner = '';
     if (m.quote && m.quote.text){
-      inner += `<div class="quote"><span class="q-name">${esc(m.quote.name || '')}</span><span class="q-text">${esc(m.quote.text)}</span></div>`;
+      const tid = m.quote.id ? ` data-target="${esc(m.quote.id)}"` : '';
+      inner += `<div class="quote"${tid}><span class="q-name">${esc(m.quote.name || '')}</span><span class="q-text">${esc(m.quote.text)}</span></div>`;
     }
     if (m.type === 'image'){
       inner += `<img src="${esc(m.src || '')}" alt="">`;
@@ -112,7 +115,7 @@
     const stick = force === true || nearBottom();
     let html = '';
     let lastDay = '';
-    const lastMe = msgs.slice().reverse().find(m => m.from === 'me');
+    const lastMe = msgs.slice().reverse().find(m => m.from === 'me' && !m.recalled);
     const lastMeId = lastMe ? lastMe.id : null;
     const shownReceipt = !!(lastMe && lastMe.read && set.showRead);
 
@@ -124,6 +127,13 @@
         html += `<div class="time-divider">${esc(LL.fmtDayFull(m.ts))}</div>`;
       }
       lastDay = day;
+      if (m.recalled){
+        const who = m.from === 'me' ? '你' : s.them.name;
+        html += `<div class="sys-msg recall"><span>${esc(who)}撤回了一条消息</span></div>`;
+        prevFrom = null;
+        prevTs = m.ts;
+        return;
+      }
       if (m.type === 'system' || m.type === 'pat' || m.type === 'call'){
         const ico = m.type === 'call' ? LL.icon('phone') : '';
         html += `<div class="sys-msg ${m.type === 'pat' ? 'pat' : ''}${m.type === 'call' ? ' call' : ''}">${ico}<span>${esc(m.text)}</span></div>`;
@@ -195,6 +205,26 @@
     render();
     notifyIncoming(m);
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
+    maybeRecall(m);
+    return m;
+  }
+
+  /* partner may take a message back shortly after sending it */
+  function maybeRecall(m){
+    if (!m || !st()) return;
+    const set = settings();
+    if (!set.recall) return;
+    const rate = LL.clamp(set.recallRate, 0, 100);
+    if (!rate || Math.random() * 100 >= rate) return;
+    setTimeout(() => {
+      if (!st() || !settings().recall) return;
+      const cur = getMsg(m.id);
+      if (!cur || cur.recalled) return;
+      cur.recalled = true;
+      cur.quote = null;
+      LL.save();
+      render();
+    }, LL.randInt(1400, 4800));
   }
 
   function notifyIncoming(m){
@@ -513,6 +543,8 @@
     $('#emojiBtn').addEventListener('click', () => toggleEmoji());
     $('#plusBtn').addEventListener('click', openPlusMenu);
     $('#scrollBottomBtn').addEventListener('click', () => scrollBottom(true));
+    const qbClose = $('#quoteBarClose');
+    if (qbClose) qbClose.onclick = clearQuote;
 
     const scroller = $('#chatScroll');
     scroller.addEventListener('scroll', updateScrollBtn, {passive:true});
@@ -533,6 +565,8 @@
     });
     list.addEventListener('click', e => {
       if (longPressed){ longPressed = false; return; }
+      const quote = e.target.closest('.quote[data-target]');
+      if (quote){ jumpToMessage(quote.dataset.target); return; }
       const avatar = e.target.closest('.msg.them .avatar');
       if (avatar){ openPatPicker(); return; }
       const bubble = e.target.closest('.bubble');
@@ -580,7 +614,10 @@
 
   function sendText(text){
     if (!st()) return;
-    messages().push({id: LL.uid(), from:'me', type:'text', text, ts: Date.now(), read: false});
+    const msg = {id: LL.uid(), from:'me', type:'text', text, ts: Date.now(), read: false};
+    if (pendingQuote) msg.quote = Object.assign({}, pendingQuote);
+    messages().push(msg);
+    clearQuote();
     LL.save();
     LL.sound.play();
     render(true);
@@ -704,30 +741,38 @@
     panel.append(sourceTabs, tabs, body, foot);
   }
 
-  async function addEmojiItem(){
+  function currentStickerPool(){
     const s = ensureStickers();
+    return epSrc === 'mine' ? s.stickers : s.stickers.theirs;
+  }
+
+  async function addEmojiItem(){
+    const pool = currentStickerPool();
+    const owner = epSrc === 'mine' ? '我的' : `${(st().them && st().them.name) || '对方'}的`;
     if (epTab === 'images'){
-      const img = await LL.pickImage({max: 800, quality:.86});
-      if (!img) return;
-      s.stickers.images.push({id: LL.uid(), url: img, ts: Date.now()});
+      const imgs = await LL.pickImages({max: 800, quality: .86});
+      if (!imgs.length) return;
+      imgs.forEach(url => pool.images.push({id: LL.uid(), url, ts: Date.now()}));
       LL.save();
       buildEmojiPanel();
-      LL.toast('已添加到我的表情包', 'good');
+      LL.toast(`已添加 ${imgs.length} 个到${owner}表情包`, 'good');
       return;
     }
     const t = await LL.prompt({
-      title: '添加表情',
-      placeholder: epTab === 'kao' ? '输入颜文字，如 (｡•́︿•̀｡)' : '输入一个 emoji，如 🥰'
+      title: epSrc === 'mine' ? '添加表情' : `添加${owner}表情`,
+      multiline: true,
+      placeholder: epTab === 'kao' ? '每行一条，如：\n(｡•́︿•̀｡)\n(๑•̀ㅂ•́)و✧' : '每行一个，如：\n🥰\n🌙'
     });
     if (t == null) return;
-    const v = String(t || '').trim();
-    if (!v) return;
-    const list = s.stickers[epTab];
-    if (list.indexOf(v) !== -1){ LL.toast('已存在', 'warn'); return; }
-    list.push(v);
+    const lines = String(t).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (!lines.length) return;
+    const list = pool[epTab];
+    let added = 0;
+    lines.forEach(x => { if (list.indexOf(x) === -1){ list.push(x); added++; } });
+    if (!added){ LL.toast('全部已存在', 'warn'); return; }
     LL.save();
     buildEmojiPanel();
-    LL.toast('已添加', 'good');
+    LL.toast(`已添加 ${added} 个到${owner}表情`, 'good');
   }
 
   function insertText(t){
@@ -826,18 +871,70 @@
   /* ---------------- message menu ---------------- */
   function getMsg(id){ return messages().find(m => m.id === id); }
 
+  function setQuote(m){
+    if (!m) return;
+    const text = m.answer || m.text || (m.type === 'image' ? '[图片]' : m.type === 'sticker' ? '[表情]' : '');
+    if (!text){ LL.toast('这条消息不能引用', 'warn'); return; }
+    pendingQuote = {
+      name: m.from === 'me' ? st().me.name : st().them.name,
+      text,
+      id: m.id
+    };
+    const bar = $('#quoteBar');
+    if (bar){
+      const n = $('#quoteBarName');
+      const t = $('#quoteBarText');
+      if (n) n.textContent = pendingQuote.name;
+      if (t) t.textContent = text;
+      bar.hidden = false;
+    }
+    const input = $('#msgInput');
+    if (input) input.focus();
+    scrollBottom(true);
+  }
+
+  function clearQuote(){
+    pendingQuote = null;
+    const bar = $('#quoteBar');
+    if (bar) bar.hidden = true;
+  }
+
+  function jumpToMessage(id){
+    const el = document.querySelector(`.msg[data-id="${id}"]`);
+    if (!el){ LL.toast('原消息已不在了', 'warn'); return; }
+    el.scrollIntoView({behavior:'smooth', block:'center'});
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1500);
+  }
+
+  function recallMessage(id){
+    const m = getMsg(id);
+    if (!m || m.recalled) return;
+    m.recalled = true;
+    m.quote = null;
+    if (pendingQuote && pendingQuote.id === id) clearQuote();
+    LL.save();
+    render();
+    LL.toast('已撤回', 'good');
+  }
+
   function openMessageMenu(id){
     const m = getMsg(id);
-    if (!m) return;
+    if (!m || m.recalled) return;
     const me = m.from === 'me';
     let api;
     const body = LL.el('div', 'sheet-list');
     const items = [];
-    if (me){
-      items.push({icon:'cards', label:`让 ${st().them.name} 收进字卡库`, action: () => setTimeout(() => addCardFromMessage(m), 80)});
+    if (m.text || m.answer){
+      items.push({icon:'quote', label:'引用', action: () => setTimeout(() => setQuote(m), 80)});
     }
     if (m.text || m.answer){
       items.push({icon:'copy', label:'复制', action: () => copyText(m.answer || m.text)});
+    }
+    if (me){
+      items.push({icon:'refresh', label:'撤回这条消息', action: () => recallMessage(m.id)});
     }
     items.push({icon:'clock', label:'显示时间', action: () => {
       const el = document.querySelector(`.msg[data-id="${m.id}"]`);
@@ -882,47 +979,6 @@
     LL.save();
     render();
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
-  }
-
-  function addCardFromMessage(m){
-    const s = st();
-    const text = LL.norm(m.text || m.answer || '');
-    if (!text){ LL.toast('这句话不能收进字卡库', 'warn'); return; }
-    const groups = s.groups.slice();
-    if (groups.indexOf('未分组') === -1) groups.push('未分组');
-    const wrap = LL.el('div');
-    wrap.innerHTML = `
-      <div class="msg-preview" style="padding:0 2px 12px;border-bottom:1px solid var(--line);margin-bottom:12px">
-        <span style="font-size:.62rem;color:var(--text-3);letter-spacing:.08em">${esc(s.them.name)} 选中了你说过的话</span>
-        <p style="font-size:.86rem;margin-top:6px;line-height:1.6;color:var(--text)">${esc(text)}</p>
-      </div>
-      <div class="field">
-        <label>收进分组</label>
-        <select class="input">${groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select>
-      </div>`;
-    const sel = wrap.querySelector('select');
-    let api;
-    const add = () => {
-      const group = sel.value;
-      const dup = s.cards.some(c => LL.norm(c.text) === LL.norm(text));
-      if (dup){ LL.toast('字卡已存在', 'warn'); return; }
-      s.cards.unshift({id: LL.uid(), text, group, enabled:true, ts: Date.now()});
-      if (group !== '未分组' && s.groups.indexOf(group) === -1) s.groups.push(group);
-      LL.save();
-      if (LL.cards && LL.cards.render) LL.cards.render();
-      LL.toast('已收进字卡库', 'good');
-      api.close();
-      setTimeout(() => {
-        if (!st()) return;
-        const short = text.length > 22 ? text.slice(0, 22) + '…' : text;
-        pushSystem(`${s.them.name} 把你说的「${short}」收进了字卡库。`);
-      }, 160);
-    };
-    api = LL.sheet({
-      title:'收进字卡库', body: wrap,
-      actions:[{label:'取消', kind:'', keepOpen:true, onClick:() => api.close()},
-               {label:'收进', kind:'primary', keepOpen:true, onClick:add}]
-    });
   }
 
   /* ---------------- question / answer ---------------- */
@@ -989,12 +1045,32 @@
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
 
-  function startCall(fromMe){
+  function startRingtone(){
+    stopRingtone();
+    const url = String((st() && st().settings && st().settings.callRingtone) || '');
+    if (!url) return;
+    try {
+      ringAudio = new Audio(url);
+      ringAudio.loop = true;
+      ringAudio.volume = .9;
+      const p = ringAudio.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch(e){ ringAudio = null; }
+  }
+  function stopRingtone(){
+    if (!ringAudio) return;
+    try { ringAudio.pause(); ringAudio.currentTime = 0; } catch(e){}
+    ringAudio = null;
+  }
+
+  function startCall(fromMe, restore){
     if (!st()) return;
     if (call){ expandCall(); return; }
     const host = document.getElementById('phone');
     if (!host) return;
     const s = st();
+    const active = s.chat.activeCall;
+    const isRestore = !!restore && !!(active && active.startedAt);
     const layer = LL.el('div', 'call-layer');
     const voiceBg = String((s.settings && s.settings.callVoiceBg) || '');
     if (voiceBg){
@@ -1028,7 +1104,7 @@
     host.append(layer, mini);
     requestAnimationFrame(() => layer.classList.add('open'));
 
-    call = {layer, mini, seconds:0, connected:false, muted:false, speaker:false, video:false, timer:null, answerTimer:null, fromMe:!!fromMe};
+    call = {layer, mini, seconds:0, connected:isRestore, muted:false, speaker:false, video:false, timer:null, answerTimer:null, fromMe:isRestore ? !!active.fromMe : !!fromMe, startedAt:isRestore ? active.startedAt : 0};
     const $q = sel => layer.querySelector(sel);
 
     $q('#callMinBtn').onclick = minimizeCall;
@@ -1036,11 +1112,50 @@
     const answerBtn = $q('#callAnswer');
     if (answerBtn) answerBtn.onclick = answerCall;
     initMiniDrag(mini);
+
+    if (isRestore){
+      layer.classList.add('connected', 'minimized');
+      mini.classList.add('show');
+      if (answerBtn) answerBtn.remove();
+      const state = $q('#callState');
+      const status = $q('#callStatus');
+      if (state) state.textContent = '语音通话';
+      if (status) status.textContent = '通话中';
+      updateCallDuration();
+      call.timer = setInterval(updateCallDuration, 1000);
+      return;
+    }
+
     if (!fromMe){
       call.layer.classList.add('incoming');
+      startRingtone();
     } else {
       call.answerTimer = setTimeout(connectCall, LL.randInt(1900, 3600));
+      startRingtone();
     }
+  }
+
+  function restoreCall(){
+    if (!st() || call) return;
+    let active = st().chat.activeCall;
+    if (!active || !active.startedAt){
+      try {
+        const raw = localStorage.getItem('ll.activeCall');
+        if (raw) active = JSON.parse(raw);
+      } catch(e){ active = null; }
+      if (active && active.startedAt){
+        /* ignore calls left over for more than a day */
+        if (Date.now() - Number(active.startedAt) > 86400000){
+          active = null;
+          try { localStorage.removeItem('ll.activeCall'); } catch(e){}
+        } else {
+          st().chat.activeCall = active;
+          LL.save();
+        }
+      }
+    }
+    if (!active || !active.startedAt) return;
+    startCall(!!active.fromMe, true);
   }
 
   function answerCall(){
@@ -1067,8 +1182,13 @@
   }
 
   function connectCall(){
-    if (!call) return;
+    if (!call || call.connected) return;
+    stopRingtone();
     call.connected = true;
+    call.startedAt = Date.now();
+    st().chat.activeCall = {startedAt: call.startedAt, fromMe: call.fromMe, ts: Date.now()};
+    LL.save();
+    try { localStorage.setItem('ll.activeCall', JSON.stringify(st().chat.activeCall)); } catch(e){}
     call.layer.classList.add('connected');
     call.layer.classList.remove('incoming');
     const answerBtn = call.layer.querySelector('#callAnswer');
@@ -1086,11 +1206,14 @@
 
   function updateCallDuration(){
     if (!call) return;
+    const sec = call.connected && call.startedAt
+      ? Math.max(0, Math.floor((Date.now() - call.startedAt) / 1000))
+      : 0;
+    call.seconds = sec;
     const timer = call.layer.querySelector('#callTimer');
-    if (timer) timer.textContent = fmtCall(call.seconds);
+    if (timer) timer.textContent = fmtCall(sec);
     const mt = call.mini.querySelector('#callMiniText');
-    if (mt) mt.textContent = '通话中 ' + fmtCall(call.seconds);
-    if (call.connected) call.seconds++;
+    if (mt) mt.textContent = '通话中 ' + fmtCall(sec);
   }
 
   function initMiniDrag(mini){
@@ -1162,9 +1285,13 @@
     if (!call) return;
     const c = call;
     const wasConnected = c.connected;
+    if (wasConnected && c.startedAt) c.seconds = Math.max(0, Math.floor((Date.now() - c.startedAt) / 1000));
     const seconds = c.seconds;
+    stopRingtone();
     clearTimeout(c.answerTimer);
     clearInterval(c.timer);
+    if (st() && st().chat.activeCall){ st().chat.activeCall = null; LL.save(); }
+    try { localStorage.removeItem('ll.activeCall'); } catch(e){}
     c.layer.classList.remove('open');
     c.layer.classList.add('minimized');
     c.mini.classList.remove('show');
@@ -1190,8 +1317,12 @@
     updateComposer();
     render(true);
     scheduleProactive();
+    restoreCall();
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) setTimeout(updateScrollBtn, 200);
+      if (!document.hidden){
+        setTimeout(updateScrollBtn, 200);
+        if (call && call.connected) updateCallDuration();
+      }
     });
   }
 
@@ -1199,7 +1330,7 @@
     start, render, triggerReply, patMeToThem, sendText, sendImage, sendSticker,
     pushQuestion, scheduleAnswer, stopTimers, restartProactive: scheduleProactive,
     closePanels: closeEmoji, scrollBottom, startCall, startIncomingCall, applyCallBgs,
-    poke: pokeBurst,
+    restoreCall, poke: pokeBurst,
     system: (text) => pushSystem(text, 'system'),
     get typing(){ return typing; }
   };

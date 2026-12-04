@@ -75,6 +75,14 @@
           </button>
         </div>
 
+        <div class="quote-bar" id="quoteBar" hidden>
+          <div class="qb-main">
+            <span class="qb-name" id="quoteBarName"></span>
+            <span class="qb-text" id="quoteBarText"></span>
+          </div>
+          <button class="qb-x" id="quoteBarClose" aria-label="取消引用"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+
         <div class="composer" id="composer">
           <button class="composer-btn call" id="callBtn" aria-label="通话">
             <svg class="ico"><use href="#i-phone"/></svg>
@@ -140,6 +148,7 @@
           <div class="home-quote">
             <svg class="ico"><use href="#i-quote"/></svg>
             <p id="homeQuoteText">风很轻，想你很重。</p>
+            <button class="quote-edit" id="homeQuoteEdit" aria-label="编辑句子"><svg class="ico"><use href="#i-edit"/></svg></button>
           </div>
         </div>
       </section>

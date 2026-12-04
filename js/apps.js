@@ -7,6 +7,55 @@
 
   function st(){ return LL.state; }
 
+  const FONTS = [['serif','宋体'],['system','系统'],['rounded','圆体'],['kai','楷体']];
+
+  /* built-in bubble presets (applied through the custom bubble CSS field) */
+  const BUBBLE_PRESETS = {
+    blue: { name: '蓝白', radius: 22, css: [
+      '.message-sent{background:linear-gradient(145deg,#5cb2ff,#0a7aff) !important;border-radius:22px !important;color:#fff !important;box-shadow:0 2px 8px rgba(10,122,255,.28) !important;overflow:visible !important}',
+      '.message-received{background:#e9e9eb !important;border-radius:22px !important;color:#141414 !important;box-shadow:0 2px 8px rgba(0,0,0,.08) !important;overflow:visible !important}'
+    ].join('') },
+    frost: { name: '灰白', radius: 18, css: [
+      '.message-sent{background:rgba(243,243,246,0.85) !important;border-radius:18px !important;color:#555 !important;position:relative !important;padding:7px 14px !important;border:0.5px solid rgba(243,243,246,0.9) !important;box-shadow:0 4px 14px rgba(52,40,26,.08) !important;backdrop-filter:blur(17px) !important;-webkit-backdrop-filter:blur(17px) !important;overflow:visible !important}',
+      '.message-received{background:rgba(243,243,246,0.85) !important;border-radius:18px !important;color:#555 !important;position:relative !important;padding:7px 14px !important;border:0.5px solid rgba(243,243,246,0.9) !important;box-shadow:0 4px 14px rgba(52,40,26,.08) !important;backdrop-filter:blur(17px) !important;-webkit-backdrop-filter:blur(17px) !important;overflow:visible !important}'
+    ].join('') },
+    qq: { name: '仿Q蓝', radius: 16, css: [
+      '.message-sent{background:#7cc4ff !important;border-radius:16px !important;color:#0b2c4d !important;overflow:visible !important;box-shadow:0 2px 8px rgba(60,130,200,.25) !important}',
+      '.message-received{background:#eaf4ff !important;border-radius:16px !important;color:#12314e !important;overflow:visible !important;box-shadow:0 2px 8px rgba(60,130,200,.12) !important}'
+    ].join('') },
+    bw: { name: '黑白', radius: 16, css: [
+      '.message-sent{background:#26262b !important;border-radius:16px !important;color:#f4f4f6 !important;overflow:visible !important;box-shadow:0 2px 8px rgba(0,0,0,.28) !important}',
+      '.message-received{background:#f1f1f3 !important;border-radius:16px !important;color:#1a1a1e !important;overflow:visible !important;box-shadow:0 2px 8px rgba(0,0,0,.08) !important}'
+    ].join('') },
+    square: { name: '方正', radius: 0, css: [
+      '.message-sent{background:#7edb64 !important;border-radius:0 !important;color:#16300d !important;overflow:visible !important;box-shadow:0 2px 8px rgba(72,150,40,.18) !important}',
+      '.message-received{background:#fffefb !important;border-radius:0 !important;color:#24211d !important;overflow:visible !important;box-shadow:0 2px 8px rgba(52,40,26,.06) !important}'
+    ].join('') }
+  };
+
+  /* custom font / bubble CSS fields (shared by settings + beautify) */
+  function bindCssFields(content, set){
+    content.querySelectorAll('[data-css]').forEach(ta => {
+      const key = ta.dataset.css;
+      ta.addEventListener('change', async () => {
+        const val = ta.value.trim();
+        set[key] = ta.value;
+        LL.save(); LL.applyFonts();
+        const isFontLink = /^https?:\/\/\S+$/i.test(val) && /\.(ttf|ttc|otf|woff2?)(\?|#|$)/i.test(val);
+        if (!isFontLink){ LL.toast('样式已应用', 'good'); return; }
+        const family = key === 'customUiCss' ? 'LLCustomUI' : 'LLCustomBubble';
+        LL.toast('字体加载中…');
+        try {
+          await document.fonts.load(`16px '${family}'`);
+          const ok = document.fonts.check(`16px '${family}'`);
+          LL.toast(ok ? '字体已加载' : '字体加载失败，已回退默认字体', ok ? 'good' : 'warn');
+        } catch(e){
+          LL.toast('字体加载失败，已回退默认字体', 'warn');
+        }
+      });
+    });
+  }
+
   /* =====================================================================
      SETTINGS
      ===================================================================== */
@@ -18,7 +67,6 @@
         const set = s.settings;
         const sw = key => `<label class="switch"><input type="checkbox" data-toggle="${key}" ${set[key] ? 'checked' : ''}><i></i></label>`;
         const themes = [['light','浅色','sun'],['dark','深色','moon'],['system','跟随','refresh']];
-        const fonts = [['serif','宋体'],['system','系统'],['rounded','圆体'],['kai','楷体']];
         const bgStyle = set.chatBg ? `background-image:url('${esc(set.chatBg)}')` : '';
 
         content.innerHTML = `<div class="settings-wrap">
@@ -31,20 +79,9 @@
                 ${themes.map(([k,label,ic]) => `<button class="theme-opt${set.theme===k?' active':''}" data-theme="${k}">${LL.icon(ic)}<span>${label}</span></button>`).join('')}
               </div>
             </div>
-            <div class="set-row" style="border-bottom:0;padding-top:6px">
-              <div class="set-label">字体大小</div>
-              <span class="set-value" data-val="fontSize">${set.fontSize}</span>
-            </div>
-            <div class="range-row"><input type="range" data-range="fontSize" min="12" max="22" step="1" value="${set.fontSize}"></div>
-            <div class="set-row">
-              <div class="set-label">系统字体</div>
-              <select class="input" data-select="fontFamily">
-                ${fonts.map(([k,label]) => `<option value="${k}"${set.fontFamily===k?' selected':''}>${label}</option>`).join('')}
-              </select>
-            </div>
             <div class="set-row"><div class="set-label">显示头像</div>${sw('showAvatar')}</div>
             <div class="set-row">
-              <div class="set-label">美化<small>状态栏、功能图标</small></div>
+              <div class="set-label">美化<small>字体、气泡、状态栏、图标</small></div>
               <button class="btn sm" id="openBeautifyBtn">打开</button>
             </div>
           </div>
@@ -72,6 +109,9 @@
             <div class="set-row"><div class="set-label">引用回复</div>${sw('quote')}</div>
             <div class="set-row" style="border-bottom:0"><div class="set-label">引用概率</div><span class="set-value" data-val="quoteRate">${set.quoteRate}%</span></div>
             <div class="range-row"><input type="range" data-range="quoteRate" min="0" max="100" step="5" value="${set.quoteRate}"></div>
+            <div class="set-row"><div class="set-label">对方撤回<small>发出去又收回</small></div>${sw('recall')}</div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">撤回概率</div><span class="set-value" data-val="recallRate">${set.recallRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="recallRate" min="0" max="100" step="5" value="${set.recallRate}"></div>
             <div class="set-row"><div class="set-label">拼字卡</div>${sw('merge')}</div>
             <div class="set-row" style="border-bottom:0"><div class="set-label">拼卡数量</div><span class="set-value" data-val="mergeCount">${set.mergeCount}</span></div>
             <div class="range-row"><input type="range" data-range="mergeCount" min="1" max="10" step="1" value="${set.mergeCount}"></div>
@@ -109,16 +149,8 @@
             </div>
           </div>
 
-          <div class="settings-title">Type &amp; Wallpaper</div>
+          <div class="settings-title">Wallpaper</div>
           <div class="settings-card">
-            <div class="set-row col">
-              <div class="set-label">系统字体 CSS / 链接</div>
-              <div class="set-stack"><textarea class="input" data-css="customUiCss" placeholder="https://…/font.ttf 或 @font-face { … }">${esc(set.customUiCss)}</textarea></div>
-            </div>
-            <div class="set-row col">
-              <div class="set-label">气泡 CSS / 链接</div>
-              <div class="set-stack"><textarea class="input" data-css="customBubbleCss" placeholder="https://…/font.ttf 或气泡 CSS">${esc(set.customBubbleCss)}</textarea></div>
-            </div>
             <div class="set-row">
               <div class="set-label">聊天背景</div>
               <div class="dual" style="align-items:center">
@@ -162,7 +194,7 @@
             const label = content.querySelector(`[data-val="${key}"]`);
             if (label){
               if (key === 'fontSize') label.textContent = v;
-              else if (key === 'readIgnoreRate' || key === 'quoteRate') label.textContent = v + '%';
+              else if (key === 'readIgnoreRate' || key === 'quoteRate' || key === 'recallRate') label.textContent = v + '%';
               else label.textContent = v;
             }
             if (key === 'fontSize') LL.applyFonts();
@@ -244,25 +276,7 @@
         });
 
         /* custom font css / bubble css */
-        content.querySelectorAll('[data-css]').forEach(ta => {
-          const key = ta.dataset.css;
-          ta.addEventListener('change', async () => {
-            const val = ta.value.trim();
-            set[key] = ta.value;
-            LL.save(); LL.applyFonts();
-            const isFontLink = /^https?:\/\/\S+$/i.test(val) && /\.(ttf|ttc|otf|woff2?)(\?|#|$)/i.test(val);
-            if (!isFontLink){ LL.toast('样式已应用', 'good'); return; }
-            const family = key === 'customUiCss' ? 'LLCustomUI' : 'LLCustomBubble';
-            LL.toast('字体加载中…');
-            try {
-              await document.fonts.load(`16px '${family}'`);
-              const ok = document.fonts.check(`16px '${family}'`);
-              LL.toast(ok ? '字体已加载' : '字体加载失败，已回退默认字体', ok ? 'good' : 'warn');
-            } catch(e){
-              LL.toast('字体加载失败，已回退默认字体', 'warn');
-            }
-          });
-        });
+        bindCssFields(content, set);
 
         /* chat background */
         content.querySelector('#pickChatBg').onclick = async () => {
@@ -556,6 +570,56 @@
               <button class="beautify-reset" id="beautyReset">还原所有图标</button>
             </div>
 
+            <div class="beautify-card">
+              <div class="beautify-head">
+                <h3>字体</h3>
+                <span class="bh-note">系统字体</span>
+              </div>
+              <div class="set-row" style="border-bottom:0;padding-top:2px">
+                <div class="set-label">字体大小</div>
+                <span class="set-value" id="fontSizeVal">${set.fontSize}</span>
+              </div>
+              <div class="range-row"><input type="range" id="fontSizeRange" min="12" max="22" step="1" value="${set.fontSize}"></div>
+              <div class="set-row">
+                <div class="set-label">系统字体</div>
+                <select class="input" id="fontFamilySel">
+                  ${FONTS.map(([k,label]) => `<option value="${k}"${set.fontFamily===k?' selected':''}>${label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="set-stack"><textarea class="input" data-css="customUiCss" placeholder="https://…/font.ttf 或 @font-face { … }">${esc(set.customUiCss)}</textarea></div>
+              <p class="beautify-note tiny">支持 ttf / otf / woff / woff2 / ttc 直链，也可以粘贴 Google Fonts 或完整 @font-face CSS。</p>
+              <div class="beautify-actions">
+                <button class="btn sm ghost" id="clearFont">${LL.icon('trash')}一键清空字体 CSS</button>
+              </div>
+            </div>
+
+            <div class="beautify-card">
+              <div class="beautify-head">
+                <h3>气泡</h3>
+                <span class="bh-note">样式与圆角</span>
+              </div>
+              <div class="bubble-demo" id="bubbleDemo">
+                <span class="bd them message-received" style="border-radius:${set.bubbleRadius}px">对方</span>
+                <span class="bd me message-sent" style="border-radius:${set.bubbleRadius}px">我</span>
+              </div>
+              <div class="set-row" style="border-bottom:0;padding-top:2px">
+                <div class="set-label">气泡选择<small>蓝白 / 灰白 / 仿Q蓝 / 黑白 / 方正</small></div>
+              </div>
+              <div class="bubble-presets">
+                ${Object.keys(BUBBLE_PRESETS).map(k => `<button class="bp-opt${set.customBubbleCss === BUBBLE_PRESETS[k].css ? ' active' : ''}" data-bp="${k}">${BUBBLE_PRESETS[k].name}</button>`).join('')}
+              </div>
+              <div class="set-row" style="border-bottom:0;padding-top:2px">
+                <div class="set-label">圆角大小<small>0 为方形</small></div>
+                <span class="set-value" id="bubbleRadiusVal">${set.bubbleRadius}px</span>
+              </div>
+              <div class="range-row"><input type="range" id="bubbleRadiusRange" min="0" max="28" step="1" value="${set.bubbleRadius}"></div>
+              <div class="set-stack"><textarea class="input" data-css="customBubbleCss" placeholder="https://…/font.ttf 或气泡 CSS">${esc(set.customBubbleCss)}</textarea></div>
+              <p class="beautify-note tiny">往左是方形，往右是圆形。自定义气泡 CSS 可用 <code>.message-sent</code> / <code>.message-received</code>，其圆角会覆盖滑杆设置。</p>
+              <div class="beautify-actions">
+                <button class="btn sm ghost" id="clearBubble">${LL.icon('trash')}一键清空气泡 CSS</button>
+              </div>
+            </div>
+
             <div class="beautify-card small">
               <div class="beautify-head">
                 <h3>语音通话</h3>
@@ -570,10 +634,80 @@
                 <button class="btn sm ghost" id="clearCallVoiceBg">清除</button>
               </div>
               <p class="beautify-note tiny">挂断后随时更换</p>
+              <div class="beautify-head" style="margin-top:16px">
+                <h3>来电铃声</h3>
+                <span class="bh-note">${set.callRingtone ? '已设置' : '未设置'}</span>
+              </div>
+              <div class="beautify-actions">
+                <button class="btn sm primary" id="pickRingtone">${LL.icon('upload')}上传</button>
+                <button class="btn sm" id="testRingtone">${LL.icon('play')}试听</button>
+                <button class="btn sm ghost" id="clearRingtone">清除</button>
+              </div>
+              <p class="beautify-note tiny" id="ringtoneName">${esc(set.callRingtoneName || '支持 mp3 / wav / m4a，建议 3MB 以内')}</p>
             </div>
 
             <p class="beautify-note">图标建议使用正方形图片，上传后会自动裁切为圆角。所有图片保存在本地，可随全量备份一起导出。</p>
           </div>`;
+
+          bindCssFields(content, set);
+          const fsRange = content.querySelector('#fontSizeRange');
+          if (fsRange){
+            fsRange.addEventListener('input', () => {
+              set.fontSize = Math.max(12, Math.min(22, Math.round(Number(fsRange.value) || 16)));
+              const lab = content.querySelector('#fontSizeVal');
+              if (lab) lab.textContent = set.fontSize;
+              LL.applyFonts();
+              LL.save();
+            });
+          }
+          const ffSel = content.querySelector('#fontFamilySel');
+          if (ffSel){
+            ffSel.addEventListener('change', () => {
+              set.fontFamily = ffSel.value;
+              LL.applyFonts();
+              LL.save();
+            });
+          }
+          const brRange = content.querySelector('#bubbleRadiusRange');
+          if (brRange){
+            brRange.addEventListener('input', () => {
+              const r = Math.round(Number(brRange.value) || 0);
+              set.bubbleRadius = r;
+              const lab = content.querySelector('#bubbleRadiusVal');
+              if (lab) lab.textContent = r + 'px';
+              content.querySelectorAll('#bubbleDemo .bd').forEach(el => { el.style.borderRadius = r + 'px'; });
+              LL.applyBubbleShape();
+              LL.save();
+            });
+          }
+          content.querySelectorAll('[data-bp]').forEach(btn => {
+            btn.onclick = () => {
+              const k = btn.dataset.bp;
+              const p = BUBBLE_PRESETS[k];
+              if (!p) return;
+              set.customBubbleCss = p.css;
+              set.bubbleRadius = p.radius;
+              LL.save(); LL.applyFonts(); LL.applyBubbleShape();
+              content.querySelectorAll('[data-bp]').forEach(x => x.classList.toggle('active', x.dataset.bp === k));
+              const br = content.querySelector('#bubbleRadiusRange');
+              if (br){ br.value = String(p.radius); }
+              const brLab = content.querySelector('#bubbleRadiusVal');
+              if (brLab){ brLab.textContent = p.radius + 'px'; }
+              content.querySelectorAll('#bubbleDemo .bd').forEach(el => { el.style.borderRadius = p.radius + 'px'; });
+              LL.toast('已切换为' + p.name + '气泡', 'good');
+            };
+          });
+
+          content.querySelector('#clearFont').onclick = () => {
+            set.customUiCss = '';
+            LL.applyFonts(); LL.save(); paint();
+            LL.toast('已清除自定义字体', 'good');
+          };
+          content.querySelector('#clearBubble').onclick = () => {
+            set.customBubbleCss = '';
+            LL.applyFonts(); LL.save(); paint();
+            LL.toast('已清除自定义气泡', 'good');
+          };
 
           content.querySelector('#pickStatus').onclick = async () => {
             const img = await LL.pickImage({max: 1600, quality:.86, aspect: 9/16});
@@ -598,6 +732,40 @@
           content.querySelector('#clearCallVoiceBg').onclick = () => {
             set.callVoiceBg = '';
             LL.save(); if (LL.chat && LL.chat.applyCallBgs) LL.chat.applyCallBgs(); paint();
+            LL.toast('已清除', 'good');
+          };
+
+          /* call ringtone */
+          content.querySelector('#pickRingtone').onclick = () => {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = 'audio/*';
+            input.onchange = async () => {
+              const f = input.files && input.files[0];
+              if (!f) return;
+              if (f.size > 3 * 1024 * 1024){ LL.toast('音频文件过大', 'warn'); return; }
+              try {
+                const data = await LL.fileToDataURL(f);
+                set.callRingtone = data;
+                set.callRingtoneName = f.name.replace(/\.[^.]+$/, '');
+                LL.save(); paint();
+                LL.toast('铃声已更新', 'good');
+              } catch(e){ LL.toast('上传失败', 'bad'); }
+            };
+            input.click();
+          };
+          content.querySelector('#testRingtone').onclick = () => {
+            if (!set.callRingtone){ LL.toast('还没有设置铃声', 'warn'); return; }
+            try {
+              const a = new Audio(set.callRingtone);
+              a.volume = .9;
+              const p = a.play();
+              if (p && p.catch) p.catch(() => LL.toast('浏览器阻止了播放', 'warn'));
+            } catch(e){ LL.toast('播放失败', 'bad'); }
+          };
+          content.querySelector('#clearRingtone').onclick = () => {
+            set.callRingtone = '';
+            set.callRingtoneName = '';
+            LL.save(); paint();
             LL.toast('已清除', 'good');
           };
           content.querySelectorAll('[data-upload]').forEach(btn => {

@@ -27,7 +27,6 @@
     '如果思念有声音，大概整夜都不会停。'
   ];
 
-  let quote = null;
   let clockTimer = null;
   let started = false;
 
@@ -49,6 +48,8 @@
       else g = '夜深了';
       greet.textContent = g;
     }
+    const q = $('#homeQuoteText');
+    if (q) q.textContent = LL.dailyQuote() || QUOTES[0];
   }
 
   function updateStats(){
@@ -145,6 +146,76 @@
     }
   }
 
+  function openQuoteEditor(){
+    if (!LL.state) return;
+    const s = LL.state;
+    let api;
+    const body = LL.el('div');
+    const list = LL.el('div', 'sheet-list');
+    const paint = () => {
+      list.innerHTML = '';
+      const arr = s.settings.quotes || [];
+      arr.forEach((t, idx) => {
+        const row = LL.el('div', 'sheet-item');
+        row.innerHTML = `<span style="flex:1;min-width:0;line-height:1.5">${esc(t)}</span>`;
+        const edit = LL.el('button', 'mini-btn', LL.icon('edit'));
+        edit.onclick = async () => {
+          const v = await LL.prompt({title:'编辑句子', value:t});
+          if (v == null) return;
+          const val = v.trim();
+          if (!val) return;
+          if (arr.some((x, i) => i !== idx && String(x).trim() === val)){
+            LL.toast('已经有这句了', 'warn');
+            return;
+          }
+          arr[idx] = val;
+          LL.save(); paint(); render();
+        };
+        const del = LL.el('button', 'mini-btn', LL.icon('trash'));
+        del.onclick = () => {
+          if (arr.length <= 1){ LL.toast('至少保留一句', 'warn'); return; }
+          arr.splice(idx, 1);
+          LL.save(); paint(); render();
+        };
+        row.append(edit, del);
+        list.appendChild(row);
+      });
+      if (!arr.length) list.appendChild(LL.el('div', 'ep-empty', '还没有句子'));
+    };
+    paint();
+    const add = LL.el('button', 'add-chip', `${LL.icon('plus')}添加句子`);
+    add.style.marginTop = '12px';
+    add.onclick = () => {
+      const wrap = LL.el('div');
+      wrap.innerHTML = `
+        <div class="field">
+          <label>添加句子</label>
+          <textarea class="input" rows="6" placeholder="每行一句，例如：&#10;风很轻，想你很重。&#10;今天的云很好看。"></textarea>
+        </div>
+        <p class="beautify-note">可以一次粘贴多句，每行一句，重复的会自动跳过。</p>`;
+      const ta = wrap.querySelector('textarea');
+      let sheet;
+      const save = () => {
+        const lines = String(ta.value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        if (!lines.length){ LL.toast('先写一句', 'warn'); return; }
+        if (!Array.isArray(s.settings.quotes)) s.settings.quotes = [];
+        const exist = new Set(s.settings.quotes.map(x => String(x).trim()));
+        let added = 0;
+        lines.forEach(x => { if (!exist.has(x)){ exist.add(x); s.settings.quotes.push(x); added++; } });
+        LL.save(); paint(); render(); sheet.close();
+        LL.toast(added ? `已添加 ${added} 句` : '全部已存在', added ? 'good' : 'warn');
+      };
+      sheet = LL.sheet({
+        title:'添加句子', body: wrap,
+        actions:[{label:'取消', kind:'', keepOpen:true, onClick:() => sheet.close()},
+                 {label:'添加', kind:'primary', keepOpen:true, onClick:save}]
+      });
+      setTimeout(() => ta.focus(), 300);
+    };
+    body.append(list, add);
+    api = LL.sheet({title:'每日一句', body});
+  }
+
   function render(){
     const grid = $('#appGrid');
     if (!grid) return;
@@ -165,7 +236,9 @@
     const wav = document.getElementById('widgetAvatars');
     if (wav) wav.innerHTML = `${LL.avatarHTML(LL.state.me)}${LL.avatarHTML(LL.state.them)}`;
     const q = $('#homeQuoteText');
-    if (q) q.textContent = quote || QUOTES[0];
+    if (q) q.textContent = LL.dailyQuote() || QUOTES[0];
+    const qe = $('#homeQuoteEdit');
+    if (qe) qe.onclick = openQuoteEditor;
     const edit = $('#homeWidgetEdit');
     if (edit) edit.onclick = openWidgetEditor;
   }
@@ -173,11 +246,10 @@
   function start(){
     if (started) return;
     started = true;
-    quote = LL.pick(QUOTES);
     render();
     clearInterval(clockTimer);
     clockTimer = setInterval(updateClock, 20000);
   }
 
-  LL.hub = {start, render, updateStats, openWidgetEditor};
+  LL.hub = {start, render, updateStats, openWidgetEditor, openQuoteEditor};
 })();

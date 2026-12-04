@@ -12,6 +12,7 @@
   let manage = false;
   let selected = new Set();
   let stickerSeg = 'emoji';
+  let stickerSrc = 'theirs';
   let stickerManage = false;
   let started = false;
 
@@ -146,7 +147,10 @@
       const cc = LL.el('span', 'check-circle', LL.icon('check'));
       if (manage) item.appendChild(cc);
       const text = LL.el('div', 'card-text');
-      text.innerHTML = `${esc(c.text)}<div class="card-meta"><span class="card-group"><i style="background:${groupColor(c.group)}"></i>${esc(c.group)}</span></div>`;
+      const by = c.by === 'them'
+        ? `<span class="card-by">${esc((LL.state.them && LL.state.them.name) || '对方')} 添加</span>`
+        : '';
+      text.innerHTML = `${esc(c.text)}<div class="card-meta"><span class="card-group"><i style="background:${groupColor(c.group)}"></i>${esc(c.group)}</span>${by}</div>`;
       item.appendChild(text);
       const side = LL.el('div', 'card-side');
       const eye = LL.el('button', 'mini-btn' + (c.enabled ? ' on' : ''), LL.icon(c.enabled ? 'eye' : 'eye-off'));
@@ -342,6 +346,23 @@
     });
   }
 
+  async function renameGroup(oldName){
+    if (!oldName || oldName === '未分组'){ LL.toast('默认分组不能改名', 'warn'); return; }
+    const v = await LL.prompt({title:'分组名称', value: oldName, placeholder:'新的分组名称'});
+    if (v == null) return;
+    const name = v.trim();
+    if (!name || name === oldName) return;
+    if (groupNames().indexOf(name) !== -1){ LL.toast('分组已存在', 'warn'); return; }
+    const s = LL.state;
+    s.groups = s.groups.map(g => g === oldName ? name : g);
+    s.cards.forEach(c => { if (c.group === oldName) c.group = name; });
+    s.blockedGroups = s.blockedGroups.map(g => g === oldName ? name : g);
+    if (groupFilter === oldName) groupFilter = name;
+    LL.save();
+    renderChips(); renderList();
+    LL.toast('已改名', 'good');
+  }
+
   function openGroupManager(){
     let api;
     const body = LL.el('div');
@@ -364,6 +385,12 @@
         };
         row.appendChild(eye);
         if (g !== '未分组'){
+          const ren = LL.el('button', 'mini-btn', LL.icon('edit'));
+          ren.onclick = async () => {
+            await renameGroup(g);
+            paint();
+          };
+          row.appendChild(ren);
           const del = LL.el('button', 'mini-btn', LL.icon('trash'));
           del.onclick = async () => {
             const ok = await LL.confirm({title:`删除「${g}」`, text:'分组内的字卡会移动到「未分组」。', ok:'删除', danger:true});
@@ -471,13 +498,26 @@
   }
 
   /* ---------------- stickers ---------------- */
+  function stickerPool(){
+    const s = LL.state;
+    if (!s.stickers) s.stickers = {emoji:[], kao:[], images:[]};
+    if (!s.stickers.theirs) s.stickers.theirs = {emoji:[], kao:[], images:[]};
+    return stickerSrc === 'mine' ? s.stickers : s.stickers.theirs;
+  }
+
   function renderStickers(root){
     const labels = {emoji:'Emoji', kao:'颜文字', images:'表情包'};
+    const themName = (LL.state.them && LL.state.them.name) || '对方';
+    const meName = (LL.state.me && LL.state.me.name) || '我';
     root.innerHTML = `
       <div class="seg-line" id="stickerSeg">
         <button data-s="emoji" class="${stickerSeg==='emoji'?'active':''}">Emoji</button>
         <button data-s="kao" class="${stickerSeg==='kao'?'active':''}">颜文字</button>
         <button data-s="images" class="${stickerSeg==='images'?'active':''}">表情包</button>
+      </div>
+      <div class="chips-line" id="stickerSrc">
+        <button class="chip${stickerSrc==='mine'?' active':''}" data-src="mine">${esc(meName)}</button>
+        <button class="chip${stickerSrc==='theirs'?' active':''}" data-src="theirs">${esc(themName)}</button>
       </div>
       <div class="section-head">
         <h2>${labels[stickerSeg]}</h2>
@@ -490,6 +530,9 @@
     root.querySelectorAll('#stickerSeg button').forEach(b => {
       b.onclick = () => { stickerSeg = b.dataset.s; stickerManage = false; render(); };
     });
+    root.querySelectorAll('#stickerSrc button').forEach(b => {
+      b.onclick = () => { stickerSrc = b.dataset.src; stickerManage = false; render(); };
+    });
     root.querySelector('#stickerManageBtn').onclick = () => { stickerManage = !stickerManage; render(); };
     root.querySelector('#stickerAddBtn').onclick = addSticker;
     paintStickers(root.querySelector('#stickerGrid'));
@@ -497,10 +540,10 @@
 
   function paintStickers(grid){
     grid.innerHTML = '';
-    const s = LL.state;
-    const theirs = (s.stickers && s.stickers.theirs) || {emoji:[],kao:[],images:[]};
+    const pool = stickerPool();
+    const list = pool[stickerSeg] || [];
     if (stickerSeg === 'images'){
-      (theirs.images || []).forEach((it, idx) => {
+      list.forEach((it, idx) => {
         const tile = LL.el('div', 'sticker-tile');
         tile.innerHTML = `<img src="${esc(it.url)}" alt="">`;
         tile.onclick = () => {
@@ -509,7 +552,7 @@
           const body = LL.el('div');
           body.innerHTML = `<img src="${esc(it.url)}" style="width:100%;border-radius:16px;max-height:300px;object-fit:contain">`;
           api = LL.sheet({title:'表情包', body, actions:[{label:'删除', danger:true, onClick:() => {
-            (theirs.images || []).splice(idx,1); LL.save(); render(); LL.toast('已删除','good');
+            list.splice(idx,1); LL.save(); render(); LL.toast('已删除','good');
           }}]});
         };
         if (stickerManage) addTileDelete(tile, () => removeSticker('images', idx, tile));
@@ -518,15 +561,14 @@
       const up = LL.el('div', 'sticker-tile upload-tile', `${LL.icon('plus')}添加`);
       up.onclick = addSticker;
       grid.appendChild(up);
-      if (!(theirs.images || []).length){
-        const tip = LL.el('div', 'ep-empty', '还没有表情包，点右上角添加');
+      if (!list.length){
+        const tip = LL.el('div', 'ep-empty', '还没有表情包，点右上角添加，可一次选多张');
         tip.style.gridColumn = '1/-1';
         grid.appendChild(tip);
       }
       return;
     }
-    const arr = (theirs[stickerSeg]) || [];
-    arr.forEach((t, idx) => {
+    list.forEach((t, idx) => {
       const tile = LL.el('div', 'sticker-tile' + (stickerSeg === 'kao' ? ' kao' : ''), esc(t));
       tile.onclick = () => {
         if (stickerManage){ removeSticker(stickerSeg, idx, tile); return; }
@@ -548,9 +590,8 @@
 
   function removeSticker(kind, idx, tile){
     if (!stickerManage) return;
-    const s = LL.state;
-    const theirs = (s.stickers && s.stickers.theirs) || {emoji:[],kao:[],images:[]};
-    const arr = kind === 'images' ? theirs.images : theirs[kind];
+    const pool = stickerPool();
+    const arr = kind === 'images' ? pool.images : pool[kind];
     if (!arr) return;
     arr.splice(idx, 1);
     LL.save(); render();
@@ -558,18 +599,18 @@
   }
 
   function addSticker(){
+    const pool = stickerPool();
     if (stickerSeg === 'images'){
       let api;
       const body = LL.el('div', 'sheet-list');
-      const fromAlbum = LL.el('button', 'sheet-item', `${LL.icon('camera')}<span>从相册上传</span>`);
+      const fromAlbum = LL.el('button', 'sheet-item', `${LL.icon('camera')}<span>从相册上传（可多选）</span>`);
       fromAlbum.onclick = async () => {
         api.close();
-        const img = await LL.pickImage({max: 800, quality:.86});
-        if (!img) return;
-        const t = LL.state.stickers.theirs;
-        (t.images = t.images || []).push({id: LL.uid(), url: img, ts: Date.now()});
+        const imgs = await LL.pickImages({max: 800, quality: .86});
+        if (!imgs.length) return;
+        imgs.forEach(url => (pool.images = pool.images || []).push({id: LL.uid(), url, ts: Date.now()}));
         LL.save(); render();
-        LL.toast('已添加', 'good');
+        LL.toast(`已添加 ${imgs.length} 个`, 'good');
       };
       const fromLink = LL.el('button', 'sheet-item', `${LL.icon('link')}<span>从链接添加</span>`);
       fromLink.onclick = async () => {
@@ -577,8 +618,7 @@
         const url = await LL.prompt({title:'图片链接', placeholder:'https://…'});
         if (!url) return;
         if (!/^(https?:\/\/|data:image\/)/.test(url.trim())){ LL.toast('链接格式不正确', 'warn'); return; }
-        const t = LL.state.stickers.theirs;
-        (t.images = t.images || []).push({id: LL.uid(), url: url.trim(), ts: Date.now()});
+        (pool.images = pool.images || []).push({id: LL.uid(), url: url.trim(), ts: Date.now()});
         LL.save(); render();
         LL.toast('已添加', 'good');
       };
@@ -586,14 +626,20 @@
       api = LL.sheet({title:'添加表情包', body});
       return;
     }
-    LL.prompt({title: stickerSeg === 'kao' ? '添加颜文字' : '添加 Emoji', placeholder: stickerSeg === 'kao' ? '(๑•̀ㅂ•́)و✧' : '🥰'}).then(v => {
-      v = (v || '').trim();
-      if (!v) return;
-      const arr = (LL.state.stickers.theirs)[stickerSeg];
-      if (arr.indexOf(v) !== -1){ LL.toast('已存在', 'warn'); return; }
-      arr.push(v);
+    LL.prompt({
+      title: stickerSeg === 'kao' ? '添加颜文字' : '添加 Emoji',
+      placeholder: stickerSeg === 'kao' ? '每行一条，如：\n(๑•̀ㅂ•́)و✧' : '每行一个，如：\n🥰',
+      multiline: true
+    }).then(v => {
+      if (v == null) return;
+      const lines = String(v).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (!lines.length) return;
+      const arr = pool[stickerSeg] || (pool[stickerSeg] = []);
+      let added = 0;
+      lines.forEach(x => { if (arr.indexOf(x) === -1){ arr.push(x); added++; } });
+      if (!added){ LL.toast('全部已存在', 'warn'); return; }
       LL.save(); render();
-      LL.toast('已添加', 'good');
+      LL.toast(`已添加 ${added} 个`, 'good');
     });
   }
 
@@ -655,14 +701,36 @@
       wrap.appendChild(chip);
     });
     const add = LL.el('button', 'add-chip', `${LL.icon('plus')}添加`);
-    add.onclick = async () => {
-      const v = await LL.prompt({title: kind === 'mine' ? '我的拍一拍' : '对方的拍一拍', value:'拍了拍你'});
-      if (v == null || !v.trim()) return;
-      (LL.state.pats[kind] || (LL.state.pats[kind] = [])).push(v.trim());
-      LL.save(); render();
-      LL.toast('已添加', 'good');
-    };
+    add.onclick = () => addPatsBatch(kind);
     wrap.appendChild(add);
+  }
+
+  function addPatsBatch(kind){
+    const label = kind === 'mine' ? '我的拍一拍' : '对方的拍一拍';
+    const wrap = LL.el('div');
+    wrap.innerHTML = `
+      <div class="field">
+        <label>${label}</label>
+        <textarea class="input" rows="7" placeholder="每行一条，例如：&#10;拍了拍你&#10;揉了揉你的头发&#10;戳了戳你的脸"></textarea>
+      </div>
+      <p class="beautify-note">一次可以添加多条，每行一条，重复的会自动跳过。</p>`;
+    const ta = wrap.querySelector('textarea');
+    let api;
+    const save = () => {
+      const lines = String(ta.value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (!lines.length){ LL.toast('先写一条', 'warn'); return; }
+      const arr = LL.state.pats[kind] || (LL.state.pats[kind] = []);
+      let added = 0;
+      lines.forEach(x => { if (arr.indexOf(x) === -1){ arr.push(x); added++; } });
+      LL.save(); render(); api.close();
+      LL.toast(added ? `已添加 ${added} 条` : '全部已存在', added ? 'good' : 'warn');
+    };
+    api = LL.sheet({
+      title:`添加${label}`, body: wrap,
+      actions:[{label:'取消', kind:'', keepOpen:true, onClick:() => api.close()},
+               {label:'添加', kind:'primary', keepOpen:true, onClick:save}]
+    });
+    setTimeout(() => ta.focus(), 300);
   }
 
   /* ---------------- statuses ---------------- */

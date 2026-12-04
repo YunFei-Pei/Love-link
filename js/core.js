@@ -59,6 +59,17 @@
   }
   LL.BUILTIN_SOUNDS = soundList;
 
+  const DEFAULT_QUOTES = [
+    '风很轻，想你很重。',
+    '所有的心事，都想说给你听。',
+    '想和你把日子过成一首慢歌。',
+    '今天的云很好看，像你笑起来的样子。',
+    '世界很大，我只想和你并肩。',
+    '每一次心动，都与你有关。',
+    '晚安之前，想再听你说一句话。',
+    '如果思念有声音，大概整夜都不会停。'
+  ];
+
   function dateFromTs(ts){
     const d = new Date(ts || Date.now());
     return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -76,6 +87,7 @@
         fontSize: 16,
         customUiCss: '',
         customBubbleCss: '',
+        bubbleRadius: 16,
         showName: true,
         showAvatar: true,
         showTime: false,
@@ -91,6 +103,8 @@
         readIgnoreRate: 30,
         quote: true,
         quoteRate: 45,
+        recall: true,
+        recallRate: 10,
         merge: true,
         mergeCount: 2,
         multiSentence: false,
@@ -110,11 +124,15 @@
         appIcons: {},
         statusImage: '',
         widgetBg: '',
-        callVoiceBg: ''
+        callVoiceBg: '',
+        callRingtone: '',
+        callRingtoneName: '',
+        quotes: DEFAULT_QUOTES.slice()
       },
       chat: {
         messages: [],
-        quota: {date: LL.todayKey(), used: 0}
+        quota: {date: LL.todayKey(), used: 0},
+        activeCall: null
       },
       me: {name:'我', avatar:'', status:''},
       them: {name:'TA', avatar:'', status:''},
@@ -206,6 +224,15 @@
     if (st.settings.patEmojiMine == null) st.settings.patEmojiMine = st.settings.patEmoji || '🥰';
     if (st.settings.patEmojiTheirs == null) st.settings.patEmojiTheirs = st.settings.patEmoji || '🥰';
     if (!st.meta.togetherTitle) st.meta.togetherTitle = '';
+    if (!Array.isArray(st.settings.quotes) || !st.settings.quotes.length) st.settings.quotes = DEFAULT_QUOTES.slice();
+    if (st.settings.callRingtone == null) st.settings.callRingtone = '';
+    if (st.settings.callRingtoneName == null) st.settings.callRingtoneName = '';
+    if (st.settings.recall == null) st.settings.recall = true;
+    if (st.settings.recallRate == null) st.settings.recallRate = 10;
+    if (st.settings.bubbleRadius == null) st.settings.bubbleRadius = st.settings.bubbleShape === 'square' ? 4 : 16;
+    st.settings.bubbleRadius = Math.max(0, Math.min(28, Math.round(Number(st.settings.bubbleRadius) || 0)));
+    delete st.settings.bubbleShape;
+    if (!st.chat.activeCall || typeof st.chat.activeCall !== 'object') st.chat.activeCall = null;
   }
   LL.migrateState = migrateState;
 
@@ -418,9 +445,16 @@
     applyOne(widget);
     applyOne(hero);
   };
+  LL.applyBubbleShape = function(){
+    if (!LL.state) return;
+    const r = Math.max(0, Math.min(28, Math.round(Number(LL.state.settings.bubbleRadius) || 0)));
+    document.documentElement.style.setProperty('--bubble-radius', r + 'px');
+    document.documentElement.classList.toggle('bubble-square', r <= 3);
+  };
   LL.applySettings = function(){
     LL.applyTheme();
     LL.applyFonts();
+    LL.applyBubbleShape();
     LL.applyChatBg();
     LL.applyWidgetBg();
     LL.applyDecor();
@@ -471,6 +505,13 @@
     for (let i = 0; i < String(s).length; i++) h = (h * 31 + String(s).charCodeAt(i)) >>> 0;
     return h;
   }
+  LL.dailyQuote = function(){
+    if (!LL.state) return '';
+    const list = (LL.state.settings.quotes || []).filter(x => String(x || '').trim());
+    if (!list.length) return '';
+    const key = LL.todayKey();
+    return list[hashStr(key) % list.length];
+  };
   LL.avatarHTML = function(person, cls){
     const p = person || {};
     const c = 'avatar ' + (cls || '');
@@ -871,6 +912,26 @@
           const data = await LL.compressImage(f, (opts && opts.max) || 1000, (opts && opts.quality) || .82, !!(opts && opts.square));
           resolve(data);
         } catch(e){ LL.toast('图片处理失败', 'bad'); resolve(null); }
+      };
+      input.click();
+    });
+  };
+
+  LL.pickImages = function(opts){
+    opts = opts || {};
+    return new Promise(resolve => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+      input.onchange = async () => {
+        const files = Array.from(input.files || []).slice(0, 40);
+        if (!files.length) return resolve([]);
+        const out = [];
+        for (let i = 0; i < files.length; i++){
+          try {
+            out.push(await LL.compressImage(files[i], opts.max || 800, opts.quality || .86, !!opts.square));
+          } catch(e){}
+        }
+        resolve(out);
       };
       input.click();
     });
