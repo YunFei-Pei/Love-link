@@ -103,16 +103,14 @@
                 <input class="input" type="number" data-num="proactiveMax" min="1" max="1440" value="${set.proactiveMax}"><span>分</span>
               </div>
             </div>
-            <div class="set-row"><div class="set-label">已读不回</div>${sw('readIgnore')}</div>
-            <div class="set-row" style="border-bottom:0"><div class="set-label">不回概率</div><span class="set-value" data-val="readIgnoreRate">${set.readIgnoreRate}%</span></div>
-            <div class="range-row"><input type="range" data-range="readIgnoreRate" min="0" max="100" step="5" value="${set.readIgnoreRate}"></div>
-            <div class="set-row"><div class="set-label">引用回复</div>${sw('quote')}</div>
-            <div class="set-row" style="border-bottom:0"><div class="set-label">引用概率</div><span class="set-value" data-val="quoteRate">${set.quoteRate}%</span></div>
-            <div class="range-row"><input type="range" data-range="quoteRate" min="0" max="100" step="5" value="${set.quoteRate}"></div>
-            <div class="set-row"><div class="set-label">对方撤回<small>发出去又收回</small></div>${sw('recall')}</div>
-            <div class="set-row" style="border-bottom:0"><div class="set-label">撤回概率</div><span class="set-value" data-val="recallRate">${set.recallRate}%</span></div>
-            <div class="range-row"><input type="range" data-range="recallRate" min="0" max="100" step="5" value="${set.recallRate}"></div>
             <div class="set-row"><div class="set-label">拼字卡</div>${sw('merge')}</div>
+            <div class="set-row" style="border-bottom:0">
+              <div class="set-label">对方每次回复条数</div>
+              <div class="dual">
+                <input class="input" type="number" data-num="replyCountMin" min="1" max="10" value="${set.replyCountMin}"><span>~</span>
+                <input class="input" type="number" data-num="replyCountMax" min="1" max="10" value="${set.replyCountMax}"><span>条</span>
+              </div>
+            </div>
             <div class="set-row" style="border-bottom:0"><div class="set-label">拼卡数量</div><span class="set-value" data-val="mergeCount">${set.mergeCount}</span></div>
             <div class="range-row"><input type="range" data-range="mergeCount" min="1" max="10" step="1" value="${set.mergeCount}"></div>
             <div class="set-row"><div class="set-label">连句</div>${sw('multiSentence')}</div>
@@ -135,9 +133,38 @@
             </div>
           </div>
 
+          <div class="settings-title">Mailbox<small>信件会从字卡库中抽取内容</small></div>
+          <div class="settings-card">
+            <div class="set-row" style="border-bottom:0">
+              <div class="set-label">对方每天写信总数<small>主动来信 + 回信合计</small></div>
+              <div class="dual">
+                <input class="input" type="number" data-num="mailTotalMin" min="0" max="3" value="${set.mailTotalMin}"><span>~</span>
+                <input class="input" type="number" data-num="mailTotalMax" min="0" max="3" value="${set.mailTotalMax}"><span>封</span>
+              </div>
+            </div>
+            <div class="beautify-note" style="padding:0 2px 12px">每天在这个区间内随机取一个总数，主动来信和回信共用这个额度。</div>
+          </div>
+
+          <div class="settings-title">Probability<small>行为概率 · 0% 即关闭</small></div>
+          <div class="settings-card">
+            <div class="set-row" style="border-bottom:0"><div class="set-label">来电概率<small>主动消息触发时</small></div><span class="set-value" data-val="callRate">${set.callRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="callRate" min="0" max="100" step="5" value="${set.callRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">拍一拍概率</div><span class="set-value" data-val="patRate">${set.patRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="patRate" min="0" max="100" step="5" value="${set.patRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">发表情包概率<small>从 TA 的表情包中抽取</small></div><span class="set-value" data-val="stickerRate">${set.stickerRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="stickerRate" min="0" max="100" step="5" value="${set.stickerRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">引用概率</div><span class="set-value" data-val="quoteRate">${set.quoteRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="quoteRate" min="0" max="100" step="5" value="${set.quoteRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">已读不回概率</div><span class="set-value" data-val="readIgnoreRate">${set.readIgnoreRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="readIgnoreRate" min="0" max="100" step="5" value="${set.readIgnoreRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">撤回概率</div><span class="set-value" data-val="recallRate">${set.recallRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="recallRate" min="0" max="100" step="5" value="${set.recallRate}"></div>
+          </div>
+
           <div class="settings-title">Read &amp; Time</div>
           <div class="settings-card">
             <div class="set-row"><div class="set-label">显示时间戳</div>${sw('showTime')}</div>
+            <div class="set-row"><div class="set-label">时间戳显示秒</div>${sw('timeSeconds')}</div>
             <div class="set-row"><div class="set-label">显示已读</div>${sw('showRead')}</div>
             <div class="set-row">
               <div class="set-label">已读样式</div>
@@ -194,9 +221,12 @@
             const label = content.querySelector(`[data-val="${key}"]`);
             if (label){
               if (key === 'fontSize') label.textContent = v;
-              else if (key === 'readIgnoreRate' || key === 'quoteRate' || key === 'recallRate') label.textContent = v + '%';
+              else if (['readIgnoreRate','quoteRate','recallRate','callRate','patRate','stickerRate'].includes(key)) label.textContent = v + '%';
               else label.textContent = v;
             }
+            if (key === 'readIgnoreRate') set.readIgnore = v > 0;
+            if (key === 'quoteRate') set.quote = v > 0;
+            if (key === 'recallRate') set.recall = v > 0;
             if (key === 'fontSize') LL.applyFonts();
             LL.save();
           });
@@ -206,9 +236,11 @@
         content.querySelectorAll('[data-num]').forEach(input => {
           const key = input.dataset.num;
           input.addEventListener('change', () => {
+            const lo = input.min === '' ? 1 : Number(input.min);
+            const hi = input.max === '' ? 9999 : Number(input.max);
             let v = parseInt(input.value, 10);
-            if (isNaN(v)) v = Number(input.min) || 1;
-            v = LL.clamp(v, Number(input.min) || 1, Number(input.max) || 9999);
+            if (isNaN(v)) v = lo;
+            v = LL.clamp(v, lo, hi);
             set[key] = v;
             input.value = v;
             if (key === 'delayMin' || key === 'delayMax'){
@@ -218,6 +250,23 @@
                 if (key === 'delayMin'){ set.delayMax = set.delayMin; maxEl.value = set.delayMax; }
                 else { set.delayMin = set.delayMax; minEl.value = set.delayMin; }
               }
+            }
+            if (key === 'replyCountMin' || key === 'replyCountMax'){
+              const minEl = content.querySelector('[data-num="replyCountMin"]');
+              const maxEl = content.querySelector('[data-num="replyCountMax"]');
+              if (Number(minEl.value) > Number(maxEl.value)){
+                if (key === 'replyCountMin'){ set.replyCountMax = set.replyCountMin; maxEl.value = set.replyCountMax; }
+                else { set.replyCountMin = set.replyCountMax; minEl.value = set.replyCountMin; }
+              }
+            }
+            if (key === 'mailTotalMin' || key === 'mailTotalMax'){
+              const minEl = content.querySelector('[data-num="mailTotalMin"]');
+              const maxEl = content.querySelector('[data-num="mailTotalMax"]');
+              if (Number(minEl.value) > Number(maxEl.value)){
+                if (key === 'mailTotalMin'){ set.mailTotalMax = set.mailTotalMin; maxEl.value = set.mailTotalMax; }
+                else { set.mailTotalMin = set.mailTotalMax; minEl.value = set.mailTotalMin; }
+              }
+              if (LL.mail) LL.mail.rollQuota();
             }
             if (key === 'proactiveMin' || key === 'proactiveMax'){
               const minEl = content.querySelector('[data-num="proactiveMin"]');
@@ -249,7 +298,7 @@
             }
             set[key] = v;
             LL.save();
-            if (['showAvatar','showTime','showRead'].includes(key)) LL.chat.render();
+            if (['showAvatar','showTime','showRead','timeSeconds'].includes(key)) LL.chat.render();
             if (key === 'proactive') LL.chat.restartProactive();
           });
         });
@@ -492,6 +541,10 @@
      BEAUTIFY
      ===================================================================== */
   const BEAUTY_APPS = [
+    {key:'mail', name:'信箱', icon:'mail', cls:'g-plum'},
+    {key:'sleep', name:'一起睡觉', icon:'moon', cls:'g-violet'},
+    {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
+    {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
     {key:'stickers', name:'表情包', icon:'smile', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
@@ -532,6 +585,9 @@
           if (!set.appIcons || typeof set.appIcons !== 'object') set.appIcons = {};
           const icons = set.appIcons;
           const bgStyle = set.statusImage ? `background-image:url('${esc(set.statusImage)}')` : '';
+          const sleepBgStyle = set.sleepWallpaper ? `background-image:url('${esc(set.sleepWallpaper)}')` : '';
+          const studyBgStyle = set.studyWallpaper ? `background-image:url('${esc(set.studyWallpaper)}')` : '';
+          const musicBgStyle = set.musicBg ? `background-image:url('${esc(set.musicBg)}')` : '';
           content.innerHTML = `<div class="beautify-wrap">
             <div class="beautify-card small">
               <div class="beautify-head">
@@ -547,6 +603,31 @@
                 <button class="btn sm ghost" id="clearStatus">清除</button>
               </div>
               <p class="beautify-note">图片会铺在首页问候与时间下方，并自动加上柔和的遮盖层，保证文字清晰。</p>
+            </div>
+
+            <div class="beautify-card small">
+              <div class="beautify-head">
+                <h3>一起睡觉 · 一起学习 · 一起听歌</h3>
+                <span class="bh-note">壁纸</span>
+              </div>
+              <div class="tg-bg-grid">
+                <div class="tg-bg-tile sleep" style="${sleepBgStyle}"><span>睡觉</span></div>
+                <div class="tg-bg-tile study" style="${studyBgStyle}"><span>学习</span></div>
+                <div class="tg-bg-tile music" style="${musicBgStyle}"><span>听歌</span></div>
+              </div>
+              <div class="beautify-actions">
+                <button class="btn sm primary" id="pickSleepBg">${LL.icon('upload')}睡觉壁纸</button>
+                <button class="btn sm ghost" id="clearSleepBg">清除</button>
+              </div>
+              <div class="beautify-actions">
+                <button class="btn sm primary" id="pickStudyBg">${LL.icon('upload')}学习壁纸</button>
+                <button class="btn sm ghost" id="clearStudyBg">清除</button>
+              </div>
+              <div class="beautify-actions">
+                <button class="btn sm primary" id="pickMusicBg">${LL.icon('upload')}听歌背景</button>
+                <button class="btn sm ghost" id="clearMusicBg">清除</button>
+              </div>
+              <p class="beautify-note tiny">壁纸只显示在对应的「一起睡觉 / 一起学习 / 一起听歌」页面，可随全量备份导出。</p>
             </div>
 
             <div class="beautify-card">
@@ -721,6 +802,28 @@
             LL.save(); LL.applyDecor(); paint();
             LL.toast('已还原', 'good');
           };
+          const pickTogetherBg = async (which) => {
+            const img = await LL.pickImage({max: 1600, quality: .86, aspect: 9/16});
+            if (!img) return;
+            set[which] = img;
+            LL.save();
+            if (LL.together) LL.together.refresh();
+            paint();
+            LL.toast('壁纸已更新', 'good');
+          };
+          const clearTogetherBg = (which) => {
+            set[which] = '';
+            LL.save();
+            if (LL.together) LL.together.refresh();
+            paint();
+            LL.toast('已清除', 'good');
+          };
+          content.querySelector('#pickSleepBg').onclick = () => pickTogetherBg('sleepWallpaper');
+          content.querySelector('#clearSleepBg').onclick = () => clearTogetherBg('sleepWallpaper');
+          content.querySelector('#pickStudyBg').onclick = () => pickTogetherBg('studyWallpaper');
+          content.querySelector('#clearStudyBg').onclick = () => clearTogetherBg('studyWallpaper');
+          content.querySelector('#pickMusicBg').onclick = () => pickTogetherBg('musicBg');
+          content.querySelector('#clearMusicBg').onclick = () => clearTogetherBg('musicBg');
           const pickCallBg = async (which) => {
             const img = await LL.pickImage({max: 1600, quality:.86, aspect: 9/16});
             if (!img) return;
@@ -813,6 +916,7 @@
         const bytes = new Blob([raw]).size;
         const msgCount = st().chat.messages.length;
         const cardCount = st().cards.length;
+        const mailCount = st().mailbox && st().mailbox.letters ? st().mailbox.letters.length : 0;
         const pct = Math.min(100, bytes / (5 * 1024 * 1024) * 100);
 
         content.innerHTML = `<div style="padding-top:4px">
@@ -825,12 +929,12 @@
           <div class="data-card">
             <h3>${LL.icon('database')}本地存储</h3>
             <div class="storage-bar"><i style="width:${Math.max(2, pct)}%"></i></div>
-            <div class="storage-info"><span>${LL.fmtBytes(bytes)}</span><span>${msgCount} 消息 · ${cardCount} 字卡</span></div>
+            <div class="storage-info"><span>${LL.fmtBytes(bytes)}</span><span>${msgCount} 消息 · ${cardCount} 字卡 · ${mailCount} 信件</span></div>
           </div>
 
           <div class="data-card">
             <h3>${LL.icon('download')}全量备份</h3>
-            <p>包括聊天、字卡、表情、拍一拍、状态、问卷、音乐、形象与全部设置。</p>
+            <p>包括聊天、信箱、一起睡觉、一起学习、一起听歌、字卡、表情、拍一拍、状态、问卷、形象与全部设置。</p>
             <div class="data-actions">
               <button class="btn primary" id="exportAll">${LL.icon('download')}导出</button>
               <button class="btn" id="importAll">${LL.icon('upload')}导入</button>

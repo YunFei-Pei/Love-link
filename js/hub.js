@@ -6,6 +6,10 @@
   const esc = LL.esc;
 
   const APPS = [
+    {key:'mail', name:'信箱', icon:'mail', cls:'g-plum'},
+    {key:'sleep', name:'一起睡觉', icon:'moon', cls:'g-violet'},
+    {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
+    {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
     {key:'stickers', name:'表情包', icon:'smile', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
@@ -121,6 +125,10 @@
 
   function openApp(key){
     const apps = LL.apps;
+    if (key === 'mail'){ if (LL.mail) LL.mail.open(); return; }
+    if (key === 'sleep'){ if (LL.together) LL.together.openSleep(); return; }
+    if (key === 'study'){ if (LL.together) LL.together.openStudy(); return; }
+    if (key === 'music'){ if (LL.music) LL.music.open(); return; }
     if (key === 'q'){ apps.openQuestionnaire(); return; }
     if (key === 'settings'){ apps.openSettings(); return; }
     if (key === 'data'){ apps.openData(); return; }
@@ -226,8 +234,10 @@
       const inner = custom
         ? `<img src="${esc(custom)}" alt="">`
         : LL.icon(a.icon);
+      const unread = a.key === 'mail' && LL.mail ? LL.mail.unreadCount() : 0;
+      const badge = unread ? `<i class="app-badge" id="mailBadge">${unread > 9 ? '9+' : unread}</i>` : (a.key === 'mail' ? `<i class="app-badge" id="mailBadge" hidden></i>` : '');
       const b = LL.el('button', 'home-app',
-        `<span class="app-icon ${a.cls}${custom ? ' has-image' : ''}">${inner}</span><span class="app-name">${esc(a.name)}</span>`);
+        `<span class="app-icon ${a.cls}${custom ? ' has-image' : ''}">${inner}${badge}</span><span class="app-name">${esc(a.name)}</span>`);
       b.onclick = () => openApp(a.key);
       grid.appendChild(b);
     });

@@ -65,6 +65,9 @@
       LL.chat.start();
       LL.cards.start();
       LL.profile.start();
+      LL.mail.start();
+      LL.together.start();
+      LL.music.start();
       LL.hub.start();
     } catch(e){ console.error(e); }
 

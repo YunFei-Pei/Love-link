@@ -32,7 +32,7 @@
   LL.norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
   const pad2 = n => String(n).padStart(2, '0');
-  LL.fmtTime = (ts) => { const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  LL.fmtTime = (ts, withSeconds) => { const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (withSeconds ? ':' + pad2(d.getSeconds()) : ''); };
   const WD = ['周日','周一','周二','周三','周四','周五','周六'];
   LL.fmtDate = (ts) => { const d = new Date(ts); return `${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}`; };
   LL.fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth()+1}月${d.getDate()}日`; };
@@ -91,6 +91,7 @@
         showName: true,
         showAvatar: true,
         showTime: false,
+        timeSeconds: false,
         showRead: true,
         readStyle: 'text',
         chatBg: '',
@@ -100,13 +101,18 @@
         proactiveMin: 30,
         proactiveMax: 90,
         readIgnore: false,
-        readIgnoreRate: 30,
+        readIgnoreRate: 0,
         quote: true,
         quoteRate: 45,
         recall: true,
         recallRate: 10,
+        callRate: 10,
+        patRate: 4,
+        stickerRate: 20,
         merge: true,
         mergeCount: 2,
+        replyCountMin: 1,
+        replyCountMax: 3,
         multiSentence: false,
         separators: '，。～…',
         convertPerson: true,
@@ -121,18 +127,43 @@
         patEmojiMine: '🥰',
         patEmojiTheirs: '🥰',
         quotaDaily: 9,
+        mailTotalMin: 1,
+        mailTotalMax: 3,
         appIcons: {},
         statusImage: '',
         widgetBg: '',
         callVoiceBg: '',
         callRingtone: '',
         callRingtoneName: '',
+        sleepWallpaper: '',
+        studyWallpaper: '',
+        musicBg: '',
         quotes: DEFAULT_QUOTES.slice()
       },
       chat: {
         messages: [],
         quota: {date: LL.todayKey(), used: 0},
         activeCall: null
+      },
+      mailbox: {
+        letters: [],
+        day: LL.todayKey(),
+        sent: 0,
+        replied: 0,
+        nextProactiveAt: 0
+      },
+      together: {
+        sleep: {active:false, open:false, startedAt:0, endsAt:0, minutes:30, done:false, endedAt:0},
+        study: {phase:'idle', endless:false, studyMin:25, breakMin:5, startedAt:0, endsAt:0, cycles:0}
+      },
+      music: {
+        playlist: [],
+        currentId: null,
+        volume: 0.8,
+        repeat: 'list',
+        favSongs: [],
+        favPlaylists: [],
+        pushes: []
       },
       me: {name:'我', avatar:'', status:''},
       them: {name:'TA', avatar:'', status:''},
@@ -227,8 +258,74 @@
     if (!Array.isArray(st.settings.quotes) || !st.settings.quotes.length) st.settings.quotes = DEFAULT_QUOTES.slice();
     if (st.settings.callRingtone == null) st.settings.callRingtone = '';
     if (st.settings.callRingtoneName == null) st.settings.callRingtoneName = '';
+    if (st.settings.sleepWallpaper == null) st.settings.sleepWallpaper = '';
+    if (st.settings.studyWallpaper == null) st.settings.studyWallpaper = '';
+    if (st.settings.musicBg == null) st.settings.musicBg = '';
+    if (!st.together || typeof st.together !== 'object') st.together = {};
+    if (!st.together.sleep || typeof st.together.sleep !== 'object') st.together.sleep = {active:false, open:false, startedAt:0, endsAt:0, minutes:30, done:false, endedAt:0};
+    if (!st.together.study || typeof st.together.study !== 'object') st.together.study = {phase:'idle', endless:false, studyMin:25, breakMin:5, startedAt:0, endsAt:0, cycles:0};
+    const tgSleep = st.together.sleep;
+    if (tgSleep.active == null) tgSleep.active = false;
+    if (tgSleep.open == null) tgSleep.open = false;
+    if (tgSleep.startedAt == null) tgSleep.startedAt = 0;
+    if (tgSleep.endsAt == null) tgSleep.endsAt = 0;
+    if (tgSleep.minutes == null) tgSleep.minutes = 30;
+    if (tgSleep.done == null) tgSleep.done = false;
+    if (tgSleep.endedAt == null) tgSleep.endedAt = 0;
+    const tgStudy = st.together.study;
+    if (!tgStudy.phase) tgStudy.phase = 'idle';
+    if (tgStudy.endless == null) tgStudy.endless = false;
+    if (tgStudy.studyMin == null) tgStudy.studyMin = 25;
+    if (tgStudy.breakMin == null) tgStudy.breakMin = 5;
+    if (tgStudy.startedAt == null) tgStudy.startedAt = 0;
+    if (tgStudy.endsAt == null) tgStudy.endsAt = 0;
+    if (tgStudy.cycles == null) tgStudy.cycles = 0;
+    if (!st.music || typeof st.music !== 'object') st.music = {playlist:[], currentId:null, volume:.8};
+    if (!Array.isArray(st.music.playlist)) st.music.playlist = [];
+    if (st.music.currentId === undefined) st.music.currentId = null;
+    if (st.music.volume == null) st.music.volume = .8;
+    if (!st.music.repeat) st.music.repeat = 'list';
+    if (!Array.isArray(st.music.favSongs)) st.music.favSongs = [];
+    if (!Array.isArray(st.music.favPlaylists)) st.music.favPlaylists = [];
+    if (!Array.isArray(st.music.pushes)) st.music.pushes = [];
     if (st.settings.recall == null) st.settings.recall = true;
     if (st.settings.recallRate == null) st.settings.recallRate = 10;
+    if (st.settings.callRate == null) st.settings.callRate = 10;
+    if (st.settings.patRate == null) st.settings.patRate = 4;
+    if (st.settings.stickerRate == null) st.settings.stickerRate = 20;
+    if (st.settings.replyCountMin == null) st.settings.replyCountMin = 1;
+    if (st.settings.replyCountMax == null) st.settings.replyCountMax = LL.clamp(st.settings.replyCount == null ? 3 : st.settings.replyCount, 1, 10);
+    if (st.settings.replyCountMin > st.settings.replyCountMax) st.settings.replyCountMax = st.settings.replyCountMin;
+    if (st.settings.timeSeconds == null) st.settings.timeSeconds = false;
+    if (st.settings.mailProactiveMin != null || st.settings.mailProactiveMax != null ||
+        st.settings.mailRepliesMin != null || st.settings.mailRepliesMax != null ||
+        st.settings.mailProactive != null || st.settings.mailReplies != null){
+      const pMin = st.settings.mailProactiveMin != null ? st.settings.mailProactiveMin : (st.settings.mailProactive != null ? st.settings.mailProactive : 1);
+      const pMax = st.settings.mailProactiveMax != null ? st.settings.mailProactiveMax : (st.settings.mailProactive != null ? st.settings.mailProactive : 2);
+      const rMin = st.settings.mailRepliesMin != null ? st.settings.mailRepliesMin : (st.settings.mailReplies != null ? st.settings.mailReplies : 1);
+      const rMax = st.settings.mailRepliesMax != null ? st.settings.mailRepliesMax : (st.settings.mailReplies != null ? st.settings.mailReplies : 2);
+      st.settings.mailTotalMin = LL.clamp(pMin + rMin, 0, 3);
+      st.settings.mailTotalMax = LL.clamp(pMax + rMax, st.settings.mailTotalMin, 3);
+      delete st.settings.mailProactiveMin;
+      delete st.settings.mailProactiveMax;
+      delete st.settings.mailRepliesMin;
+      delete st.settings.mailRepliesMax;
+      delete st.settings.mailProactive;
+      delete st.settings.mailReplies;
+    }
+    if (!st.mailbox || typeof st.mailbox !== 'object') st.mailbox = {letters:[], day:LL.todayKey(), sent:0, replied:0, nextProactiveAt:0};
+    if (!Array.isArray(st.mailbox.letters)) st.mailbox.letters = [];
+    if (!st.mailbox.day) st.mailbox.day = LL.todayKey();
+    if (st.mailbox.sent == null) st.mailbox.sent = 0;
+    if (st.mailbox.replied == null) st.mailbox.replied = 0;
+    if (st.mailbox.nextProactiveAt == null) st.mailbox.nextProactiveAt = 0;
+    /* the probability sliders are the source of truth: 0 turns a behavior off */
+    if (st.settings.quote === false && st.settings.quoteRate > 0) st.settings.quoteRate = 0;
+    if (st.settings.recall === false && st.settings.recallRate > 0) st.settings.recallRate = 0;
+    if (st.settings.readIgnore === false && st.settings.readIgnoreRate > 0) st.settings.readIgnoreRate = 0;
+    st.settings.quote = Number(st.settings.quoteRate) > 0;
+    st.settings.recall = Number(st.settings.recallRate) > 0;
+    st.settings.readIgnore = Number(st.settings.readIgnoreRate) > 0;
     if (st.settings.bubbleRadius == null) st.settings.bubbleRadius = st.settings.bubbleShape === 'square' ? 4 : 16;
     st.settings.bubbleRadius = Math.max(0, Math.min(28, Math.round(Number(st.settings.bubbleRadius) || 0)));
     delete st.settings.bubbleShape;

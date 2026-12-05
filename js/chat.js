@@ -151,7 +151,7 @@
         ${showAvatar ? LL.avatarHTML(me ? s.me : s.them) : ''}
         <div class="msg-main">
           <div class="bubble ${customBubble} ${b.cls}">${b.inner}${b.cls === '' ? '<span class="bubble-tail" aria-hidden="true"></span>' : ''}</div>
-          ${set.showTime ? `<div class="msg-time">${esc(LL.fmtTime(m.ts))}</div>` : ''}
+          ${set.showTime ? `<div class="msg-time">${esc(LL.fmtTime(m.ts, set.timeSeconds))}</div>` : ''}
           ${isLastRead && shownReceipt ? receiptHTML() : ''}
         </div>
       </div>`;
@@ -276,15 +276,16 @@
     if (!pool.length) return [];
     const set = settings();
     const used = new Set();
-    if (set.multiSentence){
-      const n = LL.clamp(LL.randInt(2, Math.max(2, set.mergeCount || 2)), 2, 10);
-      const cards = takeCards(pool, n, used);
-      return [combineCards(cards)];
-    }
-    const count = LL.randInt(1, 3);
+    const rMin = LL.clamp(set.replyCountMin == null ? 1 : set.replyCountMin, 1, 10);
+    const rMax = LL.clamp(set.replyCountMax == null ? rMin : set.replyCountMax, rMin, 10);
+    const count = LL.randInt(rMin, rMax);
     const out = [];
     for (let i = 0; i < count; i++){
-      if (set.merge && (set.mergeCount || 1) > 1){
+      if (set.multiSentence){
+        const n = LL.clamp(LL.randInt(2, Math.max(2, set.mergeCount || 2)), 2, 10);
+        const cards = takeCards(pool, n, used);
+        if (cards.length) out.push(combineCards(cards));
+      } else if (set.merge && (set.mergeCount || 1) > 1){
         const n = LL.clamp(LL.randInt(1, set.mergeCount), 1, 10);
         const cards = takeCards(pool, n, used);
         if (cards.length) out.push(combineCards(cards));
@@ -306,8 +307,32 @@
     return {name: st().me.name, text: m.text, id: m.id};
   }
 
+  /* partner sticker pack (the images saved under the partner's stickers) */
+  function themStickerPool(){
+    const s = st();
+    const imgs = s && s.stickers && s.stickers.theirs && s.stickers.theirs.images;
+    return Array.isArray(imgs) ? imgs.filter(x => x && x.url) : [];
+  }
+
+  function maybeThemSticker(){
+    const set = settings();
+    const rate = LL.clamp(set.stickerRate, 0, 100);
+    if (!rate) return null;
+    const pool = themStickerPool();
+    if (!pool.length) return null;
+    if (Math.random() * 100 >= rate) return null;
+    return LL.pick(pool).url;
+  }
+
   async function runReply(){
     const token = ++seqToken;
+    const sticker = maybeThemSticker();
+    if (sticker){
+      replyPending = true;
+      pushThemMessage('[表情]', {type:'sticker', src: sticker});
+      replyPending = false;
+      return;
+    }
     const texts = buildReplyTexts();
     if (!texts.length){ replyPending = false; return; }
     const quote = pickQuote();
@@ -379,7 +404,8 @@
   async function proactiveSend(){
     if (replyPending || typing){ scheduleProactive(); return; }
     if (Math.random() < patChance()){ patThemToMe(); return; }
-    if (Math.random() < 0.10){ startIncomingCall(); return; }
+    const callRate = LL.clamp(settings().callRate, 0, 100);
+    if (callRate && Math.random() * 100 < callRate){ startIncomingCall(); return; }
     replyPending = true;
     typing = true;
     render();
@@ -420,7 +446,7 @@
   }
 
   /* ---------------- pat ---------------- */
-  function patChance(){ return LL.randInt(3, 5) / 100; }
+  function patChance(){ return LL.clamp(settings().patRate, 0, 100) / 100; }
   function patEmojiMine(){
     const v = String((settings().patEmojiMine || settings().patEmoji || settings().patEmojiFirst || '🥰') || '').trim();
     return v || '🥰';
@@ -573,8 +599,7 @@
       if (!bubble) return;
       const msg = bubble.closest('.msg');
       if (!msg) return;
-      if (msg.classList.contains('me')) openMessageMenu(msg.dataset.id);
-      else msg.classList.toggle('show-time');
+      openMessageMenu(msg.dataset.id);
     });
 
     document.addEventListener('pointerdown', e => {
