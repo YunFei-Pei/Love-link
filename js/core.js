@@ -70,6 +70,16 @@
     '如果思念有声音，大概整夜都不会停。'
   ];
 
+  const THEME_SCHEMES = [
+    {key: 'wechat', name: '微信绿'},
+    {key: 'deepblue', name: '深蓝'},
+    {key: 'lightblue', name: '浅蓝'},
+    {key: 'sky', name: '天青'},
+    {key: 'beige', name: '米色'},
+    {key: 'mono', name: '黑白'}
+  ];
+  LL.THEME_SCHEMES = THEME_SCHEMES;
+
   function dateFromTs(ts){
     const d = new Date(ts || Date.now());
     return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -80,9 +90,10 @@
     const now = Date.now();
     return {
       version: 3,
-      meta: {createdAt: now, openedAt: now, startDate: dateFromTs(now), togetherTitle: ''},
+      meta: {createdAt: now, openedAt: now, startDate: dateFromTs(now), togetherTitle: '', annivs: [], annivSel: ''},
       settings: {
         theme: 'system',
+        themeColor: 'wechat',
         fontFamily: 'serif',
         fontSize: 16,
         customUiCss: '',
@@ -108,6 +119,9 @@
         recallRate: 10,
         callRate: 10,
         patRate: 4,
+        pushRate: 10,
+        collectRate: 5,
+        albumSendRate: 8,
         stickerRate: 20,
         merge: true,
         mergeCount: 2,
@@ -129,6 +143,7 @@
         quotaDaily: 9,
         mailTotalMin: 1,
         mailTotalMax: 3,
+        mailCards: 2,
         appIcons: {},
         statusImage: '',
         widgetBg: '',
@@ -165,6 +180,10 @@
         favPlaylists: [],
         pushes: []
       },
+      album: {
+        groups: ['默认'],
+        photos: []
+      },
       me: {name:'我', avatar:'', status:''},
       them: {name:'TA', avatar:'', status:''},
       profiles: [],
@@ -179,8 +198,8 @@
         theirs: {emoji: [], kao: [], images: []}
       },
       pats: {
-        mine: ['拍了拍你','揉了揉你的头发','戳了戳你的脸','把外套披在你肩上'],
-        theirs: ['拍了拍你','揉了揉你的头发','轻轻抱了抱你','戳了戳你的脸']
+        mine: ['拍了拍你'],
+        theirs: ['拍了拍你']
       },
       statuses: [
         '在想你','今晚的月色很好','刚刚路过一家花店','有点困，但还想和你说话',
@@ -228,6 +247,12 @@
     if (st.stickers && Array.isArray(st.stickers.emoji)) st.stickers.emoji = st.stickers.emoji.filter(x => !seedEmoji.has(x));
     if (st.stickers && Array.isArray(st.stickers.kao)) st.stickers.kao = st.stickers.kao.filter(x => !seedKao.has(x));
     if (st.stickers && !st.stickers.theirs) st.stickers.theirs = {emoji:[], kao:[], images:[]};
+    const oldPatMine = ['拍了拍你','揉了揉你的头发','戳了戳你的脸','把外套披在你肩上'];
+    const oldPatTheirs = ['拍了拍你','揉了揉你的头发','轻轻抱了抱你','戳了戳你的脸'];
+    if (st.pats){
+      if (Array.isArray(st.pats.mine) && st.pats.mine.join('|') === oldPatMine.join('|')) st.pats.mine = ['拍了拍你'];
+      if (Array.isArray(st.pats.theirs) && st.pats.theirs.join('|') === oldPatTheirs.join('|')) st.pats.theirs = ['拍了拍你'];
+    }
     if (!st.nicknames || typeof st.nicknames !== 'object') st.nicknames = {them:[], me:[]};
     if (!Array.isArray(st.nicknames.them)) st.nicknames.them = [];
     if (!Array.isArray(st.nicknames.me)) st.nicknames.me = [];
@@ -247,6 +272,7 @@
       if (st.them){ st.them.name = 'TA'; st.them.avatar = ''; }
       st.version = 3;
     }
+    if (!THEME_SCHEMES.some(x => x.key === st.settings.themeColor)) st.settings.themeColor = 'wechat';
     if (!st.settings.appIcons || typeof st.settings.appIcons !== 'object') st.settings.appIcons = {};
     if (st.settings.statusImage == null) st.settings.statusImage = '';
     if (st.settings.widgetBg == null) st.settings.widgetBg = '';
@@ -255,6 +281,25 @@
     if (st.settings.patEmojiMine == null) st.settings.patEmojiMine = st.settings.patEmoji || '🥰';
     if (st.settings.patEmojiTheirs == null) st.settings.patEmojiTheirs = st.settings.patEmoji || '🥰';
     if (!st.meta.togetherTitle) st.meta.togetherTitle = '';
+    if (!Array.isArray(st.meta.annivs)) {
+      const legacy = (st.meta && st.meta.anniv && typeof st.meta.anniv === 'object') ? st.meta.anniv : null;
+      st.meta.annivs = legacy ? [{id: String(legacy.id || 'legacy'), name: '纪念日', date: st.meta.startDate, mode: legacy.mode === 'countdown' ? 'countdown' : 'anniv'}] : [];
+    }
+    st.meta.annivs = (Array.isArray(st.meta.annivs) ? st.meta.annivs : []).filter(a => a && typeof a === 'object').map((a, i) => {
+      const mode = a.mode === 'countdown' ? 'countdown' : 'anniv';
+      const rawDate = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date || '')) ? String(a.date) : (st.meta.startDate || dateFromTs(st.meta.createdAt));
+      return {
+        id: a.id ? String(a.id) : ('a' + i),
+        name: String(a.name == null ? '' : a.name).trim() || '纪念日',
+        date: rawDate,
+        mode: mode
+      };
+    });
+    if (st.meta.annivSel == null) st.meta.annivSel = '';
+    if (!st.meta.annivs.some(a => String(a.id) === String(st.meta.annivSel))){
+      st.meta.annivSel = st.meta.annivs.length ? String(st.meta.annivs[0].id) : '';
+    }
+    if (st.meta.anniv) delete st.meta.anniv;
     if (!Array.isArray(st.settings.quotes) || !st.settings.quotes.length) st.settings.quotes = DEFAULT_QUOTES.slice();
     if (st.settings.callRingtone == null) st.settings.callRingtone = '';
     if (st.settings.callRingtoneName == null) st.settings.callRingtoneName = '';
@@ -288,10 +333,36 @@
     if (!Array.isArray(st.music.favSongs)) st.music.favSongs = [];
     if (!Array.isArray(st.music.favPlaylists)) st.music.favPlaylists = [];
     if (!Array.isArray(st.music.pushes)) st.music.pushes = [];
+    if (!st.album || typeof st.album !== 'object') st.album = {groups:['默认'], photos:[]};
+    if (!Array.isArray(st.album.groups)) st.album.groups = [];
+    const albumGroups = [];
+    st.album.groups.forEach(g => {
+      const name = String(g == null ? '' : g).trim();
+      if (name && albumGroups.indexOf(name) === -1) albumGroups.push(name);
+    });
+    st.album.groups = albumGroups.length ? albumGroups : ['默认'];
+    if (!Array.isArray(st.album.photos)) st.album.photos = [];
+    st.album.photos = st.album.photos.filter(p => p && p.src);
+    st.album.photos.forEach(p => {
+      if (st.album.groups.indexOf(p.group) === -1) p.group = st.album.groups[0];
+      if (!Array.isArray(p.comments)) p.comments = [];
+      p.comments = p.comments
+        .filter(c => c && String(c.text == null ? '' : c.text).trim())
+        .map(c => ({
+          id: c.id || LL.uid(),
+          from: c.from === 'me' ? 'me' : 'them',
+          text: String(c.text),
+          ts: c.ts || Date.now(),
+          recalled: !!c.recalled
+        }));
+    });
     if (st.settings.recall == null) st.settings.recall = true;
     if (st.settings.recallRate == null) st.settings.recallRate = 10;
     if (st.settings.callRate == null) st.settings.callRate = 10;
     if (st.settings.patRate == null) st.settings.patRate = 4;
+    if (st.settings.pushRate == null) st.settings.pushRate = 10;
+    if (st.settings.collectRate == null) st.settings.collectRate = 5;
+    if (st.settings.albumSendRate == null) st.settings.albumSendRate = 8;
     if (st.settings.stickerRate == null) st.settings.stickerRate = 20;
     if (st.settings.replyCountMin == null) st.settings.replyCountMin = 1;
     if (st.settings.replyCountMax == null) st.settings.replyCountMax = LL.clamp(st.settings.replyCount == null ? 3 : st.settings.replyCount, 1, 10);
@@ -314,6 +385,8 @@
       delete st.settings.mailReplies;
     }
     if (!st.mailbox || typeof st.mailbox !== 'object') st.mailbox = {letters:[], day:LL.todayKey(), sent:0, replied:0, nextProactiveAt:0};
+    if (st.settings.mailCards == null) st.settings.mailCards = 2;
+    st.settings.mailCards = LL.clamp(Math.round(Number(st.settings.mailCards) || 2), 1, 10);
     if (!Array.isArray(st.mailbox.letters)) st.mailbox.letters = [];
     if (!st.mailbox.day) st.mailbox.day = LL.todayKey();
     if (st.mailbox.sent == null) st.mailbox.sent = 0;
@@ -444,9 +517,14 @@
     const s = LL.state.settings;
     const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const dark = s.theme === 'dark' || (s.theme === 'system' && sysDark);
+    const scheme = THEME_SCHEMES.some(x => x.key === s.themeColor) ? s.themeColor : 'wechat';
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.scheme = scheme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0f0f13' : '#f6f3ed');
+    if (meta){
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      meta.setAttribute('content', bg || (dark ? '#0f0f13' : '#f6f3ed'));
+    }
   };
   const FONT_FORMATS = { ttf:'truetype', ttc:'truetype', otf:'opentype', woff:'woff', woff2:'woff2' };
   const NOT_FONT = /^(png|jpe?g|gif|webp|svg|ico|bmp|avif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|zip|json|js|html?)$/i;
@@ -569,9 +647,86 @@
     const now = new Date(); now.setHours(0,0,0,0);
     return Math.max(1, Math.floor((now - start) / 86400000) + 1);
   };
+  LL.annivList = function(){
+    const st = LL.state || {};
+    return (st.meta && Array.isArray(st.meta.annivs)) ? st.meta.annivs : [];
+  };
+  LL.annivSel = function(){
+    const arr = LL.annivList();
+    if (!arr.length) return null;
+    const sel = String((LL.state && LL.state.meta && LL.state.meta.annivSel) || '');
+    return arr.find(a => a && String(a.id) === sel) || arr[0] || null;
+  };
+  LL.annivInfo = function(entry){
+    const st = LL.state || {};
+    const meta = st.meta || {};
+    const raw = String((entry && entry.date) || meta.startDate || dateFromTs(meta.createdAt || Date.now()));
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    let d;
+    if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    else d = new Date(meta.createdAt || Date.now());
+    d.setHours(0,0,0,0);
+    const now = new Date(); now.setHours(0,0,0,0);
+    const diff = Math.round((now - d) / 86400000);
+    return {
+      date: raw,
+      diff: diff,
+      future: diff < 0,
+      today: diff === 0,
+      days: Math.max(0, diff),
+      daysLeft: Math.max(0, -diff)
+    };
+  };
+  function annivBaseName(entry, me, them){
+    let base = String(entry && entry.name != null ? entry.name : '').trim() || '纪念日';
+    base = base
+      .replace(/\s*的第(?:\{days\}|[0-9一二两三四五六七八九十百千零]+)天\s*$/, '')
+      .replace(/\s*还有(?:\{daysLeft\}|[0-9一二两三四五六七八九十百千零]+)天\s*$/, '')
+      .replace(/\{days\}/g, '')
+      .replace(/\{daysLeft\}/g, '')
+      .replace(/\{me\}/g, me)
+      .replace(/\{them\}/g, them)
+      .trim();
+    return base || '纪念日';
+  }
+  LL.annivDisplayName = function(entry){
+    const st = LL.state || {};
+    const me = (st.me && st.me.name) || '我';
+    const them = (st.them && st.them.name) || 'TA';
+    return annivBaseName(entry, me, them);
+  };
+  LL.annivText = function(entry){
+    if (!entry) return '';
+    const st = LL.state || {};
+    const me = (st.me && st.me.name) || '我';
+    const them = (st.them && st.them.name) || 'TA';
+    const info = LL.annivInfo(entry);
+    const dayNo = Math.max(1, info.days);
+    let base = annivBaseName(entry, me, them)
+      .replace(/(^|[与和跟、,，\s])他(?!们|人|处|方)/g, (m, pre) => pre + them)
+      .replace(/(^|[与和跟、,，\s])我(?!们|方|国)/g, (m, pre) => pre + me);
+    const hasMe = !!me && base.indexOf(me) !== -1;
+    const hasThem = !!them && base.indexOf(them) !== -1;
+    const paired = (hasMe && hasThem)
+      || base.indexOf('我们') !== -1
+      || base.indexOf('我俩') !== -1
+      || (hasMe && base.indexOf(me) === 0)
+      || (hasThem && base.indexOf(them) === 0);
+    const prefix = paired ? '' : `${them}与${me}`;
+    if (entry.mode === 'countdown'){
+      if (info.future) return `${prefix}${base}还有${info.daysLeft}天`;
+      if (info.today) return `${prefix}${base}就是今天`;
+      return `${prefix}${base}已过去${dayNo}天`;
+    }
+    if (info.future) return `${prefix}${base}还有${info.daysLeft}天`;
+    return `${prefix}${base}的第${dayNo}天`;
+  };
+
   LL.togetherText = function(){
     if (!LL.state) return '';
     const st = LL.state;
+    const sel = LL.annivSel();
+    if (sel) return LL.annivText(sel);
     const days = LL.daysTogether();
     const me = (st.me && st.me.name) || '我';
     const them = (st.them && st.them.name) || 'TA';
@@ -898,8 +1053,7 @@
           <span class="crop-zoom-label">缩放</span>
           <input class="crop-range" type="range" min="100" max="320" value="100">
           <span class="crop-zoom-val">100%</span>
-        </div>
-        <p class="crop-hint">拖动图片调整位置 · 滑动缩放</p>`;
+        </div>`;
       host.appendChild(layer);
       const stage = layer.querySelector('.crop-stage');
       stage.style.aspectRatio = String(aspect);

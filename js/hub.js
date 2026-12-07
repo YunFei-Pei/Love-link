@@ -11,10 +11,10 @@
     {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
     {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
-    {key:'stickers', name:'表情包', icon:'smile', cls:'g-amber'},
+    {key:'album', name:'相册', icon:'camera', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
     {key:'status', name:'状态', icon:'sparkle', cls:'g-mint'},
-    {key:'avatar', name:'头像昵称', icon:'user', cls:'g-sky'},
+    {key:'anniv', name:'纪念日', icon:'cal', cls:'g-rose'},
     {key:'beautify', name:'美化', icon:'image', cls:'g-rose'},
     {key:'settings', name:'设置', icon:'settings', cls:'g-slate'},
     {key:'data', name:'数据', icon:'database', cls:'g-green'}
@@ -69,11 +69,11 @@
     const wrap = LL.el('div');
     wrap.innerHTML = `
       <div class="field">
-        <label>开始的日期</label>
+        <label>开始的日期（没有纪念日时生效）</label>
         <input class="input" type="date" id="wgStart" value="${esc(meta.startDate || LL.dateFromTs(meta.createdAt))}">
       </div>
       <div class="field" style="margin-top:12px">
-        <label>显示文案</label>
+        <label>显示文案（没有纪念日时生效）</label>
         <input class="input" id="wgTitle" maxlength="60" placeholder="留空使用：TA与我在一起的第X天" value="${esc(meta.togetherTitle || '')}">
       </div>
       <div class="field" style="margin-top:12px">
@@ -82,10 +82,7 @@
           <button class="btn sm" id="wgBgPick">${LL.icon('upload')}上传</button>
           <button class="btn sm ghost" id="wgBgClear">清除</button>
         </div>
-      </div>
-      <p style="font-size:.62rem;color:var(--text-3);line-height:1.75;padding:10px 2px 0">
-        可用 {days} 表示天数，{me} 表示我的昵称，{them} 表示对方的昵称。
-      </p>`;
+      </div>`;
     const startEl = wrap.querySelector('#wgStart');
     const titleEl = wrap.querySelector('#wgTitle');
     let api;
@@ -101,7 +98,7 @@
     api = LL.sheet({
       title:'在一起的第几天', body:wrap,
       actions:[
-        {label:'取消', kind:'', keepOpen:true, onClick:() => api.close()},
+        {label:'取消', kind:'ghost', keepOpen:true, onClick:() => api.close()},
         {label:'保存', kind:'primary', keepOpen:true, onClick:save}
       ]
     });
@@ -123,17 +120,224 @@
     };
   }
 
+  function openAnnivEditor(entry, opts){
+    if (!LL.state) return;
+    opts = opts || {};
+    const meta = LL.state.meta;
+    const isEdit = !!entry;
+    let mode = entry && entry.mode === 'countdown' ? 'countdown' : 'anniv';
+    const initialName = isEdit ? LL.annivDisplayName(entry) : '';
+    const initialDate = isEdit && entry.date ? entry.date : LL.dateFromTs(Date.now());
+    const body = LL.el('div');
+    body.innerHTML = `
+      <div class="field">
+        <label>类型</label>
+        <div class="chips-row" id="annivModeRow">
+          <button type="button" class="chip${mode === 'anniv' ? ' active' : ''}" data-mode="anniv">纪念日</button>
+          <button type="button" class="chip${mode === 'countdown' ? ' active' : ''}" data-mode="countdown">倒数日</button>
+        </div>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>名称</label>
+        <input class="input" id="annivName" maxlength="24" placeholder="例如：相遇、结婚、生日" value="${esc(initialName)}">
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>时间</label>
+        <input class="input" type="date" id="annivDate" value="${esc(initialDate)}">
+      </div>
+      <p class="anniv-hint" id="annivPreview"></p>${opts.widget ? `
+      <div class="field" style="margin-top:16px">
+        <label>显示背景</label>
+        <div class="dual" style="align-items:center">
+          <button type="button" class="btn sm" id="annivBgPick">${LL.icon('upload')}上传</button>
+          <button type="button" class="btn sm ghost" id="annivBgClear">清除</button>
+        </div>
+      </div>` : ''}`;
+    const modeRow = body.querySelector('#annivModeRow');
+    const nameEl = body.querySelector('#annivName');
+    const dateEl = body.querySelector('#annivDate');
+    const preview = body.querySelector('#annivPreview');
+    const updatePreview = () => {
+      const name = nameEl.value.trim();
+      preview.textContent = LL.annivText({name: name || '纪念日', date: dateEl.value, mode: mode});
+    };
+    modeRow.querySelectorAll('.chip').forEach(btn => {
+      btn.onclick = () => {
+        mode = btn.dataset.mode === 'countdown' ? 'countdown' : 'anniv';
+        modeRow.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === btn));
+        updatePreview();
+      };
+    });
+    nameEl.oninput = updatePreview;
+    dateEl.onchange = updatePreview;
+    updatePreview();
+
+    if (opts.widget){
+      const bgPick = body.querySelector('#annivBgPick');
+      if (bgPick) bgPick.onclick = async () => {
+        const img = await LL.pickImage({max: 1600, quality:.82});
+        if (!img) return;
+        LL.state.settings.widgetBg = img;
+        LL.save();
+        LL.applyWidgetBg();
+        LL.toast('背景已更新', 'good');
+      };
+      const bgClear = body.querySelector('#annivBgClear');
+      if (bgClear) bgClear.onclick = () => {
+        LL.state.settings.widgetBg = '';
+        LL.save();
+        LL.applyWidgetBg();
+        LL.toast('已清除', 'good');
+      };
+    }
+
+    let sheet;
+    sheet = LL.sheet({
+      title: isEdit ? '修改纪念日' : '添加纪念日',
+      body: body,
+      actions: [
+        {label: '取消', kind: 'ghost', keepOpen: true, onClick: () => sheet.close()},
+        {label: '保存', kind: 'primary', keepOpen: true, onClick: () => {
+          const name = nameEl.value.trim();
+          const date = dateEl.value;
+          if (!name){ LL.toast('请填写名称', 'warn'); nameEl.focus(); return; }
+          if (!date){ LL.toast('请选择时间', 'warn'); dateEl.focus(); return; }
+          const arr = LL.annivList().slice();
+          if (isEdit){
+            const idx = arr.findIndex(x => String(x.id) === String(entry.id));
+            if (idx === -1){ LL.toast('这条纪念日已不存在', 'warn'); sheet.close(); return; }
+            arr[idx] = Object.assign({}, arr[idx], {name: name, date: date, mode: mode});
+            meta.annivs = arr;
+            if (!meta.annivSel || !arr.some(x => String(x.id) === String(meta.annivSel))){
+              meta.annivSel = String(entry.id);
+            }
+          } else {
+            const id = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+            arr.push({id: id, name: name, date: date, mode: mode});
+            meta.annivs = arr;
+            meta.annivSel = id;
+          }
+          LL.save();
+          if (opts.onSaved) opts.onSaved();
+          updateStats();
+          if (LL.profile) LL.profile.render();
+          sheet.close();
+          LL.toast(isEdit ? '已更新' : '已添加', 'good');
+        }}
+      ]
+    });
+    setTimeout(() => { nameEl.focus(); if (isEdit) nameEl.select(); }, 320);
+  }
+
+  function openAnniv(){
+    if (!LL.state) return;
+    const meta = LL.state.meta;
+
+    LL.openApp({
+      title: '纪念日',
+      kicker: 'ANNIVERSARY',
+      className: 'anniv-app',
+      render(content, app){
+        const page = LL.el('div', 'anniv-page');
+        const list = LL.el('div', 'anniv-list');
+        page.appendChild(list);
+        content.appendChild(page);
+
+        const fab = LL.el('button', 'anniv-fab', LL.icon('plus'));
+        fab.type = 'button';
+        fab.setAttribute('aria-label', '添加纪念日');
+        fab.onclick = () => openAnnivEditor(null, {onSaved: paint});
+        app.root.appendChild(fab);
+
+        function paint(){
+          const arr = LL.annivList();
+          const current = LL.annivSel();
+          const selId = current ? String(current.id) : '';
+          list.innerHTML = '';
+          if (!arr.length){
+            const empty = LL.el('div', 'anniv-empty');
+            empty.innerHTML = `${LL.icon('cal')}<b>还没有纪念日</b><p>点右下角的加号，添加第一个属于你们的日子。</p>`;
+            list.appendChild(empty);
+            return;
+          }
+          arr.forEach(entry => {
+            const on = String(entry.id) === selId;
+            const card = LL.el('div', 'anniv-card' + (on ? ' on' : ''));
+            card.setAttribute('role', 'button');
+            card.tabIndex = 0;
+            const modeTxt = entry.mode === 'countdown' ? '倒数日' : '纪念日';
+            card.innerHTML = `
+              <span class="anniv-card-top">
+                <span class="anniv-badge ${entry.mode === 'countdown' ? 'is-count' : 'is-anniv'}">${modeTxt}</span>
+                <span class="anniv-date">${esc(entry.date || '')}</span>
+              </span>
+              <b class="anniv-name">${esc(LL.annivDisplayName(entry))}</b>
+              <span class="anniv-text">${esc(LL.annivText(entry))}</span>
+              <span class="anniv-check">${LL.icon('check')}</span>`;
+            const edit = LL.el('button', 'anniv-edit', LL.icon('edit'));
+            edit.type = 'button';
+            edit.setAttribute('aria-label', '修改');
+            edit.onclick = (e) => {
+              e.stopPropagation();
+              openAnnivEditor(entry, {onSaved: paint});
+            };
+            const del = LL.el('button', 'anniv-del', LL.icon('trash'));
+            del.type = 'button';
+            del.setAttribute('aria-label', '删除');
+            del.onclick = async (e) => {
+              e.stopPropagation();
+              const ok = await LL.confirm({
+                title: '删除纪念日',
+                text: `确定删除「${LL.annivDisplayName(entry)}」吗？`,
+                ok: '删除',
+                danger: true
+              });
+              if (!ok) return;
+              const rest = LL.annivList().filter(x => String(x.id) !== String(entry.id));
+              meta.annivs = rest;
+              if (String(meta.annivSel) === String(entry.id)){
+                meta.annivSel = rest.length ? String(rest[0].id) : '';
+              }
+              LL.save();
+              paint();
+              updateStats();
+              LL.toast('已删除', 'good');
+            };
+            const choose = () => {
+              meta.annivSel = String(entry.id);
+              LL.save();
+              paint();
+              updateStats();
+            };
+            card.onclick = choose;
+            card.onkeydown = (e) => {
+              if (e.target !== card) return;
+              if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); choose(); }
+            };
+            card.appendChild(edit);
+            card.appendChild(del);
+            list.appendChild(card);
+          });
+        }
+
+        paint();
+        return () => { try { fab.remove(); } catch(e){} };
+      }
+    });
+  }
+
   function openApp(key){
     const apps = LL.apps;
     if (key === 'mail'){ if (LL.mail) LL.mail.open(); return; }
     if (key === 'sleep'){ if (LL.together) LL.together.openSleep(); return; }
     if (key === 'study'){ if (LL.together) LL.together.openStudy(); return; }
     if (key === 'music'){ if (LL.music) LL.music.open(); return; }
+    if (key === 'anniv'){ openAnniv(); return; }
     if (key === 'q'){ apps.openQuestionnaire(); return; }
     if (key === 'settings'){ apps.openSettings(); return; }
     if (key === 'data'){ apps.openData(); return; }
-    if (key === 'stickers'){
-      LL.switchTab('cards'); LL.cards.setPane('stickers'); return;
+    if (key === 'album'){
+      if (LL.album) LL.album.open(); return;
     }
     if (key === 'pat'){
       LL.switchTab('cards'); LL.cards.setPane('pats'); return;
@@ -199,8 +403,7 @@
         <div class="field">
           <label>添加句子</label>
           <textarea class="input" rows="6" placeholder="每行一句，例如：&#10;风很轻，想你很重。&#10;今天的云很好看。"></textarea>
-        </div>
-        <p class="beautify-note">可以一次粘贴多句，每行一句，重复的会自动跳过。</p>`;
+        </div>`;
       const ta = wrap.querySelector('textarea');
       let sheet;
       const save = () => {
@@ -249,8 +452,18 @@
     if (q) q.textContent = LL.dailyQuote() || QUOTES[0];
     const qe = $('#homeQuoteEdit');
     if (qe) qe.onclick = openQuoteEditor;
+    const openWidgetTextEditor = () => {
+      const sel = LL.annivSel();
+      if (sel) openAnnivEditor(sel, {widget: true});
+      else openWidgetEditor();
+    };
     const edit = $('#homeWidgetEdit');
-    if (edit) edit.onclick = openWidgetEditor;
+    if (edit) edit.onclick = openWidgetTextEditor;
+    const daysEl = $('#homeDays');
+    if (daysEl){
+      daysEl.style.cursor = 'pointer';
+      daysEl.onclick = openWidgetTextEditor;
+    }
   }
 
   function start(){

@@ -16,6 +16,22 @@
   const PLAYLIST_CAP = 200;
   const PREVIEW_SEC = 30;
   const PUSH_CAP = 12;
+  /* 对方“自行搜索”用的关键词与兜底歌单 */
+  const TA_WORDS = ['晚安','晴天','小情歌','遇见','告白气球','慢慢喜欢你','起风了','红豆','后来','想见你','月亮代表我的心','稻香'];
+  const TA_POOL = [
+    {source:'netease', kind:'audio', neteaseId:'186016', title:'晴天', artist:'周杰伦'},
+    {source:'netease', kind:'audio', neteaseId:'418603077', title:'告白气球', artist:'周杰伦'},
+    {source:'netease', kind:'audio', neteaseId:'162326', title:'小情歌', artist:'苏打绿'},
+    {source:'netease', kind:'audio', neteaseId:'176537', title:'遇见', artist:'孙燕姿'},
+    {source:'netease', kind:'audio', neteaseId:'185809', title:'稻香', artist:'周杰伦'},
+    {source:'netease', kind:'audio', neteaseId:'299755', title:'红豆', artist:'王菲'},
+    {source:'netease', kind:'audio', neteaseId:'1330348068', title:'起风了', artist:'买辣椒也用券'},
+    {source:'netease', kind:'audio', neteaseId:'557263936', title:'慢慢喜欢你', artist:'莫文蔚'},
+    {source:'netease', kind:'audio', neteaseId:'255321', title:'月亮代表我的心', artist:'邓丽君'},
+    {source:'netease', kind:'audio', neteaseId:'254574', title:'后来', artist:'刘若英'},
+    {source:'netease', kind:'audio', neteaseId:'1368754751', title:'想见你想见你想见你', artist:'八三夭'},
+    {source:'netease', kind:'audio', neteaseId:'1406646749', title:'晚安', artist:'颜人中'}
+  ];
 
   let audio = null;
   let loadedSrc = '';
@@ -411,8 +427,7 @@
       <div class="field">
         <label>网易云歌单链接</label>
         <textarea class="input" rows="3" id="mfText" placeholder="分享歌单《…》https://music.163.com/playlist?id=…"></textarea>
-      </div>
-      <p class="ms-note">收藏后可以随时一键展开到播放列表。</p>`;
+      </div>`;
     LL.sheet({
       title: '收藏歌单',
       body,
@@ -443,12 +458,73 @@
     m.pushes.unshift(rec);
     if (m.pushes.length > PUSH_CAP) m.pushes.length = PUSH_CAP;
     LL.save();
+    if (LL.chat && LL.chat.pushMusic) LL.chat.pushMusic(rec);
     paint();
     LL.toast(`TA 给你推了《${rec.title || '一首歌'}》`, 'good');
   }
   function inPushPool(it){
     return playlist().some(x => keyOf(x) === keyOf(it)) || favSongs().some(x => keyOf(x) === keyOf(it));
   }
+
+  /* ---------------- 对方搜歌 / 打开推歌 / 对方收藏 ---------------- */
+  function currentSong(){ return current(); }
+
+  function taCollectFav(rec){
+    const m = ensure();
+    if (!m || !rec) return false;
+    const k = keyOf(rec);
+    if (m.favSongs.some(x => keyOf(x) === k)) return false;
+    m.favSongs.unshift(Object.assign({}, rec, {id: LL.uid(), favAt: Date.now(), by: 'them'}));
+    LL.save();
+    if (view) paint();
+    return true;
+  }
+
+  async function taSearchSong(){
+    let rec = null;
+    try {
+      const res = await Promise.race([
+        searchSongs(LL.pick(TA_WORDS)),
+        new Promise(resolve => setTimeout(() => resolve(null), 6000))
+      ]);
+      if (res && res.items && res.items.length) rec = Object.assign({}, LL.pick(res.items));
+    } catch(e){}
+    if (!rec) rec = Object.assign({}, LL.pick(TA_POOL));
+    rec.id = LL.uid();
+    rec.pushedAt = Date.now();
+    const m = ensure();
+    if (!m) return null;
+    const k = keyOf(rec);
+    m.pushes = m.pushes.filter(x => keyOf(x) !== k);
+    m.pushes.unshift(rec);
+    if (m.pushes.length > PUSH_CAP) m.pushes.length = PUSH_CAP;
+    LL.save();
+    if (view) paint();
+    return rec;
+  }
+
+  function openSong(rec){
+    if (!rec) return;
+    const m = ensure();
+    if (!m) return;
+    const k = keyOf(rec);
+    let item = playlist().find(x => keyOf(x) === k)
+      || favSongs().find(x => keyOf(x) === k)
+      || pushes().find(x => keyOf(x) === k);
+    if (!item){
+      item = Object.assign({}, rec, {id: rec.id || LL.uid()});
+      m.pushes = m.pushes.filter(x => keyOf(x) !== k);
+      m.pushes.unshift(item);
+      if (m.pushes.length > PUSH_CAP) m.pushes.length = PUSH_CAP;
+      LL.save();
+    }
+    pane = 'player';
+    if (openApi && LL.appStack.indexOf(openApi) !== -1) openApi.reload();
+    else open();
+    playItem(item);
+    if (view) paint();
+  }
+
 
   /* ---------------- 网易云链接 ---------------- */
   function parseNetease(text){
@@ -533,8 +609,7 @@
       <div class="field">
         <label>网易云分享文案或链接</label>
         <textarea class="input" rows="4" id="mlText" placeholder="分享单曲《晴天》https://y.music.163.com/m/song?id=186016&userid=…"></textarea>
-      </div>
-      <p class="ms-note">支持单曲与歌单。歌单会自动展开成一首首歌；万一读取失败，会先放进一个网易云播放器卡片。</p>`;
+      </div>`;
     LL.sheet({
       title: '网易云链接',
       body,
@@ -652,8 +727,7 @@
         ? `<iframe class="mp-iframe${it.embedType === 'playlist' ? ' tall' : ''}" allow="autoplay" scrolling="no" frameborder="0"
              src="${esc(it.embedType === 'playlist' ? API.embedList(it.neteaseId) : API.embedSong(it.neteaseId))}"></iframe>`
         : `<button class="mp-embed-play" id="mpPlay">${LL.icon('play')}<span>用网易云播放器播放</span></button>`;
-      return `<div class="mp-inner">${disc}${center}${actions('<i class="mp-src">一起听</i>')}<div class="mp-embed">${frame}</div>
-        <p class="mp-note">${it.embedType === 'playlist' ? '歌单由网易云官方播放器展开' : '由网易云官方播放器播放'}</p></div>`;
+      return `<div class="mp-inner">${disc}${center}${actions('<i class="mp-src">一起听</i>')}<div class="mp-embed">${frame}</div></div>`;
     }
     return `<div class="mp-inner">
       ${disc}
@@ -771,7 +845,7 @@
     if (searching){
       inner = `<div class="ml-empty">${LL.icon('search')}<b>正在搜索…</b></div>`;
     } else if (!searchResults.length){
-      inner = `<p class="ms-hint">搜到之后每首都能先试听 30 秒，听完再决定加不加。</p>`;
+      inner = '';
     } else if (!visible.length){
       inner = `<div class="ml-empty">${LL.icon('check')}<b>这一屏都处理完啦</b><p>换组关键词继续搜</p></div>`;
     } else {
@@ -1056,8 +1130,7 @@
     body.innerHTML = `
       <div class="field"><label>音频直链</label><input class="input" id="muUrl" placeholder="https://…/song.mp3"></div>
       <div class="field"><label>歌名（选填）</label><input class="input" id="muTitle" maxlength="60" placeholder="未命名"></div>
-      <div class="field"><label>歌手（选填）</label><input class="input" id="muArtist" maxlength="60" placeholder="未知歌手"></div>
-      <p class="ms-note">任何能直接播放的 mp3 / m4a / aac 链接都可以。</p>`;
+      <div class="field"><label>歌手（选填）</label><input class="input" id="muArtist" maxlength="60" placeholder="未知歌手"></div>`;
     LL.sheet({
       title: '手动添加',
       body,
@@ -1107,5 +1180,8 @@
     if (view) paint();
   }
 
-  LL.music = {start, open, parseNetease, addItems, importLink, pushSong, refresh};
+  LL.music = {
+    start, open, openSong, taSearchSong, currentSong, taCollectFav,
+    parseNetease, addItems, importLink, pushSong, refresh
+  };
 })();

@@ -712,8 +712,7 @@
       <div class="field">
         <label>${label}</label>
         <textarea class="input" rows="7" placeholder="每行一条，例如：&#10;拍了拍你&#10;揉了揉你的头发&#10;戳了戳你的脸"></textarea>
-      </div>
-      <p class="beautify-note">一次可以添加多条，每行一条，重复的会自动跳过。</p>`;
+      </div>`;
     const ta = wrap.querySelector('textarea');
     let api;
     const save = () => {

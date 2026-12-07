@@ -134,9 +134,22 @@
         prevTs = m.ts;
         return;
       }
+      if (m.type === 'music' && m.song){
+        const song = m.song;
+        html += `<div class="music-msg" data-msg-id="${m.id}">
+          <span class="mm-cover">${song.cover ? `<img src="${esc(song.cover)}" alt="">` : LL.icon('music')}</span>
+          <span class="mm-meta"><b>${esc(song.title || '一首歌')}</b><i>${esc(song.artist || '未知歌手')}</i></span>
+          <span class="mm-go">${LL.icon('play')}一起听</span>
+        </div>`;
+        prevFrom = null;
+        prevTs = m.ts;
+        return;
+      }
       if (m.type === 'system' || m.type === 'pat' || m.type === 'call'){
+        const isMusic = m.type === 'system' && /一起听/.test(m.text);
         const ico = m.type === 'call' ? LL.icon('phone') : '';
-        html += `<div class="sys-msg ${m.type === 'pat' ? 'pat' : ''}${m.type === 'call' ? ' call' : ''}">${ico}<span>${esc(m.text)}</span></div>`;
+        const cls = isMusic ? ' sys-msg-music' : `${m.type === 'pat' ? ' pat' : ''}${m.type === 'call' ? ' call' : ''}`;
+        html += `<div class="sys-msg${cls}"${isMusic ? ' onclick="LL.music.open()"' : ''}><span>${esc(m.text)}</span></div>`;
         prevFrom = null;
         prevTs = m.ts;
         return;
@@ -209,6 +222,19 @@
     return m;
   }
 
+  function pushMusicMsg(rec){
+    if (!st() || !rec) return;
+    const song = Object.assign({}, rec);
+    messages().push({
+      id: LL.uid(), from:'them', type:'music', text:'', ts: Date.now(), read: false, song
+    });
+    LL.save();
+    typing = false;
+    render();
+    notifyIncoming({type:'text', text:`一起听《${song.title || '一首歌'}》`});
+    if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
+  }
+
   /* partner may take a message back shortly after sending it */
   function maybeRecall(m){
     if (!m || !st()) return;
@@ -230,7 +256,7 @@
   function notifyIncoming(m){
     const s = st();
     if (!isChatVisible() && s.settings.notify){
-      const body = m.type === 'image' || m.type === 'sticker' ? '[表情]' : (m.answer || m.text || '');
+      const body = m.type === 'image' ? '[图片]' : m.type === 'sticker' ? '[表情]' : (m.answer || m.text || '');
       LL.notify(s.them.name, body, s.them.avatar);
       if (!document.hidden) LL.toast(`${s.them.name}：${body.slice(0, 18)}`);
     }
@@ -406,6 +432,14 @@
     if (Math.random() < patChance()){ patThemToMe(); return; }
     const callRate = LL.clamp(settings().callRate, 0, 100);
     if (callRate && Math.random() * 100 < callRate){ startIncomingCall(); return; }
+    const albumRate = LL.clamp(settings().albumSendRate == null ? 8 : settings().albumSendRate, 0, 100);
+    if (albumRate && Math.random() * 100 < albumRate && pushAlbumPhoto()) return;
+    const pushRate = LL.clamp(settings().pushRate == null ? 10 : settings().pushRate, 0, 100);
+    const collectRate = LL.clamp(settings().collectRate == null ? 5 : settings().collectRate, 0, 100);
+    const doPush = pushRate && Math.random() * 100 < pushRate;
+    const doFav = collectRate && Math.random() * 100 < collectRate;
+    if (doFav && proactiveCollectFav()) return;
+    if (doPush){ const ok = await pushSongToThem(); if (ok) return; }
     replyPending = true;
     typing = true;
     render();
@@ -445,7 +479,14 @@
     if (LL.chat && LL.chat.scrollBottom) LL.chat.scrollBottom(true);
   }
 
-  /* ---------------- pat ---------------- */
+  /* ---------------- system messages / pat ---------------- */
+  function pushSystem(text, type){
+    messages().push({id: LL.uid(), from:'system', type: type || 'system', text, ts: Date.now(), read: true});
+    LL.save();
+    render();
+    if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
+  }
+
   function patChance(){ return LL.clamp(settings().patRate, 0, 100) / 100; }
   function patEmojiMine(){
     const v = String((settings().patEmojiMine || settings().patEmoji || settings().patEmojiFirst || '🥰') || '').trim();
@@ -467,13 +508,6 @@
     return s;
   }
 
-  function pushSystem(text, type){
-    messages().push({id: LL.uid(), from:'system', type: type || 'system', text, ts: Date.now(), read: true});
-    LL.save();
-    render();
-    if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
-  }
-
   function patMeToThem(){
     if (!st()) return;
     const list = st().pats.mine && st().pats.mine.length ? st().pats.mine : ['拍了拍你'];
@@ -482,21 +516,15 @@
 
   function sendPat(tpl){
     if (!st()) return;
+    const s = st();
     const pe = patEmojiMine();
-    const text = [pe, renderPat(tpl, st().me, st().them), pe].filter(Boolean).join(' ');
-    pushSystem(text, 'pat');
-    const av = $('#chatAvatarBtn');
-    if (av){ av.classList.remove('patting'); void av.offsetWidth; av.classList.add('patting'); }
-    if (navigator.vibrate){ try { navigator.vibrate(18); } catch(e){} }
-    if (Math.random() < patChance()){
-      setTimeout(() => { if (st()) patThemToMe(); }, LL.randInt(1500, 3200));
-    }
+    pushSystem([pe, renderPat(tpl, s.me, s.them), pe].filter(Boolean).join(' '), 'pat');
   }
 
   function openPatPicker(){
     if (!st()) return;
     const s = st();
-    const list = (s.pats.mine || []).filter(Boolean);
+    const list = (s.pats && s.pats.mine ? s.pats.mine : []).filter(Boolean);
     let api;
     const body = LL.el('div', 'sheet-list');
     if (list.length){
@@ -522,13 +550,11 @@
 
   function patThemToMe(){
     if (!st()) return;
-    const list = st().pats.theirs && st().pats.theirs.length ? st().pats.theirs : ['拍了拍你'];
+    const s = st();
+    const list = (s.pats && s.pats.theirs ? s.pats.theirs : []).filter(Boolean);
     const pe = patEmojiTheirs();
-    const text = [pe, renderPat(LL.pick(list), st().them, st().me), pe].filter(Boolean).join(' ');
-    pushSystem(text, 'pat');
-    if (!isChatVisible() && settings().notify){
-      LL.notify(st().them.name, text, st().them.avatar);
-    }
+    const tpl = LL.pick(list.length ? list : ['拍了拍你']);
+    pushSystem([pe, renderPat(tpl, s.them, s.me), pe].filter(Boolean).join(' '), 'pat');
   }
 
   /* ---------------- notifications helper ---------------- */
@@ -562,7 +588,10 @@
       pokeBtn.classList.remove('poking');
       void pokeBtn.offsetWidth;
       pokeBtn.classList.add('poking');
-      pokeBurst();
+      if (!st()) return;
+      if (replyPending || typing){ LL.toast('TA 正在输入…'); return; }
+      if (!eligibleCards().length){ LL.toast('字卡库还是空的', 'warn'); return; }
+      triggerReply();
     });
     const sendBtn = $('#sendBtn');
     if (sendBtn) sendBtn.addEventListener('click', sendFromInput);
@@ -593,8 +622,17 @@
       if (longPressed){ longPressed = false; return; }
       const quote = e.target.closest('.quote[data-target]');
       if (quote){ jumpToMessage(quote.dataset.target); return; }
-      const avatar = e.target.closest('.msg.them .avatar');
-      if (avatar){ openPatPicker(); return; }
+      const mm = e.target.closest('.music-msg');
+      if (mm){
+        const m = getMsg(mm.dataset.msgId);
+        if (m && m.song && LL.music && LL.music.openSong) LL.music.openSong(m.song);
+        return;
+      }
+      const avatar = e.target.closest('.avatar');
+      if (avatar){
+        if (!avatar.closest('.msg.me')) openPatPicker();
+        return;
+      }
       const bubble = e.target.closest('.bubble');
       if (!bubble) return;
       const msg = bubble.closest('.msg');
@@ -647,6 +685,8 @@
     LL.sound.play();
     render(true);
     triggerReply();
+    maybeProactiveIntake();
+    if (!maybePartnerAlbum()) maybePartnerMusic();
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
   }
 
@@ -659,6 +699,7 @@
     LL.sound.play();
     render(true);
     triggerReply();
+    maybePartnerAlbum();
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
   }
 
@@ -668,6 +709,7 @@
     LL.sound.play();
     render(true);
     triggerReply();
+    maybePartnerAlbum();
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
   }
 
@@ -862,6 +904,7 @@
     let api;
     const body = LL.el('div', 'sheet-list');
     const items = [
+      {icon:'hand', label:'拍一拍', action: () => { api.close(); setTimeout(() => openPatPicker(), 80); }},
       {icon:'trash', label:'清空聊天记录', danger:true, action: () => { api.close(); clearChat(); }},
       {icon:'wallpaper', label:st().settings.chatBg ? '更换聊天背景' : '设置聊天背景', action: async () => {
         const img = await LL.pickImage({max: 1600, quality:.85});
@@ -945,6 +988,95 @@
     LL.toast('已撤回', 'good');
   }
 
+  /* ---------------- 主动收入字卡库 ---------------- */
+  function proactiveIntake(){
+    const s = st();
+    if (!s || !s.chat || !Array.isArray(s.chat.messages)) return false;
+    const sent = s.chat.messages.filter(m => m && m.from === 'me' && (m.text || m.answer) && !m.intakeUsed);
+    if (!sent.length) return false;
+    const m = LL.pick(sent);
+    const t = String(m.answer || m.text || '').replace(/\s+/g, '');
+    if (!t) return false;
+    const len = Math.min(t.length, LL.randInt(2, 6));
+    const start = LL.randInt(0, Math.max(0, t.length - len));
+    const phrase = t.slice(start, start + len);
+    if (Math.random() * 100 >= 15) return false; // 对方主动收入概率 15%
+    const s2 = st();
+    const key = LL.norm(phrase).toLowerCase();
+    if (s2.cards.some(c => LL.norm(c.text).toLowerCase() === key)) return false;
+    const group = '对方主动收入';
+    if (s2.groups.indexOf(group) === -1) s2.groups.push(group);
+    s2.cards.unshift({id: LL.uid(), text: phrase, group, enabled:true, by: 'them', ts: Date.now(), proactive: true});
+    m.intakeUsed = true;
+    LL.save();
+    if (LL.cards && LL.cards.render) LL.cards.render();
+    LL.toast('对方主动收入了一条字卡', 'good');
+    return true;
+  }
+  function maybeProactiveIntake(){
+    if (!st()) return false;
+    return proactiveIntake();
+  }
+
+  /* 对方主动搜索一首歌并推给用户（概率由 pushRate 控制） */
+  async function pushSongToThem(){
+    if (!st() || !LL.music || typeof LL.music.taSearchSong !== 'function') return false;
+    try {
+      const rec = await LL.music.taSearchSong();
+      if (!rec) return false;
+      pushMusicMsg(rec);
+      LL.toast(`TA 给你推了《${rec.title || '一首歌'}》`, 'good');
+      return true;
+    } catch(e){
+      return false;
+    }
+  }
+
+  /* 对方从相册里随机挑一张照片发到聊天（概率由 albumSendRate 控制） */
+  function pushAlbumPhoto(){
+    const s = st();
+    const list = s && s.album && Array.isArray(s.album.photos)
+      ? s.album.photos.filter(p => p && p.src) : [];
+    if (!list.length) return false;
+    const photo = LL.pick(list);
+    if (!photo) return false;
+    pushThemMessage('[图片]', {type:'image', src:photo.src, text:'[图片]', albumPhotoId:photo.id});
+    LL.toast('TA 从相册里发来一张照片', 'good');
+    return true;
+  }
+
+  function maybePartnerAlbum(){
+    if (!st()) return false;
+    const rate = LL.clamp(settings().albumSendRate == null ? 8 : settings().albumSendRate, 0, 100);
+    if (!rate || Math.random() * 100 >= rate) return false;
+    return pushAlbumPhoto();
+  }
+
+  /* 对方主动收藏用户正在听的歌曲（概率 5%） */
+  function proactiveCollectFav(){
+    const s = st();
+    if (!s || !LL.music || typeof LL.music.currentSong !== 'function') return false;
+    const rec = LL.music.currentSong();
+    if (!rec) return false;
+    const ok = LL.music.taCollectFav ? LL.music.taCollectFav(rec) : false;
+    if (!ok) return false;
+    pushSystem(`TA 收藏了你正在听的《${rec.title || '一首歌'}》`, 'system');
+    LL.toast('TA 收藏了你正在听的歌', 'good');
+    return true;
+  }
+
+  /* 用户每次发消息后，对方有独立概率主动推歌 / 收藏 */
+  function maybePartnerMusic(){
+    const s = st();
+    if (!s) return;
+    const pushRate = LL.clamp(settings().pushRate == null ? 10 : settings().pushRate, 0, 100);
+    const collectRate = LL.clamp(settings().collectRate == null ? 5 : settings().collectRate, 0, 100);
+    const doPush = pushRate && Math.random() * 100 < pushRate;
+    const doFav = collectRate && Math.random() * 100 < collectRate;
+    if (doFav && proactiveCollectFav()) return;
+    if (doPush) pushSongToThem();
+  }
+
   function openMessageMenu(id){
     const m = getMsg(id);
     if (!m || m.recalled) return;
@@ -957,6 +1089,9 @@
     }
     if (m.text || m.answer){
       items.push({icon:'copy', label:'复制', action: () => copyText(m.answer || m.text)});
+    }
+    if (m.from === 'me' && (m.type === 'text' || m.type === 'question' || m.type === 'answer') && (m.text || m.answer)){
+      items.push({icon:'cards', label:'收进字卡库', action: () => setTimeout(() => openSaveCard(m), 80)});
     }
     if (me){
       items.push({icon:'refresh', label:'撤回这条消息', action: () => recallMessage(m.id)});
@@ -981,6 +1116,90 @@
       body.appendChild(b);
     });
     api = LL.sheet({title:'消息', body});
+  }
+
+  function openSaveCard(m){
+    const text0 = String(m.answer || m.text || '').trim();
+    if (!text0){ LL.toast('这条消息没有文字', 'warn'); return; }
+    const s = LL.state;
+    const groups = (s.groups || []).slice();
+    s.cards.forEach(c => { if (c && c.group && groups.indexOf(c.group) === -1) groups.push(c.group); });
+    if (groups.indexOf('未分组') === -1) groups.push('未分组');
+    const wrap = LL.el('div');
+    wrap.innerHTML = `
+      <div class="field" style="margin-bottom:12px">
+        <label>内容</label>
+        <textarea class="input" rows="3">${esc(text0)}</textarea>
+      </div>
+      <div class="field">
+        <label>分组</label>
+        <select class="input">${groups.map(g => `<option value="${esc(g)}"${g === '未分组' ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      </div>`;
+    const ta = wrap.querySelector('textarea');
+    const sel = wrap.querySelector('select');
+    let api;
+    const decide = (ok, text) => {
+      if (!ok){ LL.toast('对方婉拒了这条字卡', 'bad'); return; }
+      if (!text){ LL.toast('内容不能为空', 'warn'); return; }
+      const key = LL.norm(text).toLowerCase();
+      if (s.cards.some(c => LL.norm(c.text).toLowerCase() === key)){ LL.toast('已存在相同字卡', 'warn'); return; }
+      const group = sel.value || '未分组';
+      if (group !== '未分组' && s.groups.indexOf(group) === -1) s.groups.push(group);
+      s.cards.unshift({id: LL.uid(), text, group, enabled:true, by: 'me', ts: Date.now()});
+      LL.save();
+      if (LL.cards && LL.cards.render) LL.cards.render();
+      LL.toast('已收进字卡库', 'good');
+    };
+    const save = () => {
+      const text = ta.value.trim();
+      if (!text){ LL.toast('内容不能为空', 'warn'); return; }
+      let dApi = null;
+      let leftN = 30;
+      const cnt = LL.el('div');
+      cnt.style.cssText = 'text-align:center;padding:16px 0 8px;font-size:.78rem;color:var(--text-2);line-height:1.7';
+      const paintCnt = () => {
+        cnt.innerHTML = `TA 正在考虑这句…<br><b style="font-size:1.5rem;color:var(--green-deep);font-variant-numeric:tabular-nums">${leftN}s</b><br><span style="font-size:.62rem;color:var(--text-3)">30 秒内可决定，超时自动放弃</span>`;
+      };
+      paintCnt();
+      const body = LL.el('div');
+      const preview = LL.el('div');
+      preview.style.cssText = 'padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:.78rem;color:var(--text-2);line-height:1.6;margin-bottom:4px;word-break:break-word';
+      preview.textContent = text;
+      body.appendChild(preview);
+      body.appendChild(cnt);
+      let done = false;
+      const settle = (ok, auto) => {
+        if (done) return;
+        const layer = document.getElementById('sheetLayer');
+        if (auto && (!layer || !layer.classList.contains('on'))){ done = true; clearInterval(iv); return; }
+        done = true;
+        clearInterval(iv);
+        if (dApi) dApi.close();
+        if (auto){ LL.toast('超过 30 秒未选择，未收入字卡库', 'warn'); return; }
+        decide(ok, text);
+      };
+      const iv = setInterval(() => {
+        leftN -= 1;
+        if (leftN <= 0){ clearInterval(iv); settle(false, true); }
+        else paintCnt();
+      }, 1000);
+      dApi = LL.sheet({
+        title: '收进字卡库',
+        body,
+        actions:[
+          {label:'拒绝', kind:'ghost', onClick: () => settle(false)},
+          {label:'同意', kind:'primary', onClick: () => settle(true)}
+        ]
+      });
+    };
+    api = LL.sheet({
+      title:'收进字卡库', body: wrap,
+      actions:[
+        {label:'取消', kind:'', keepOpen:true, onClick:() => api.close()},
+        {label:'收藏', kind:'primary', keepOpen:true, onClick:save}
+      ]
+    });
+    setTimeout(() => ta.focus(), 300);
   }
 
   function copyText(text){
@@ -1103,12 +1322,14 @@
       layer.style.backgroundImage = `url("${voiceBg}")`;
     }
     layer.innerHTML = `
+      <div class="call-scrim"></div>
       <div class="call-top">
         <button class="call-minimize" id="callMinBtn" aria-label="缩小">${LL.icon('minimize')}</button>
         <div class="call-state" id="callState">${fromMe ? '正在呼叫…' : '来电…'}</div>
-        <div class="call-spacer"></div>
+        <button class="call-expand" id="callExpandBtn" aria-label="放大">${LL.icon('expand')}</button>
       </div>
       <div class="call-person">
+        <div class="call-avatar">${LL.avatarHTML(s.them)}</div>
         <div class="call-name">${esc(s.them.name)}</div>
         <div class="call-status" id="callStatus">${esc(callInviteText(s.me.name, s.them.name, fromMe))}</div>
         <div class="call-timer" id="callTimer"></div>
@@ -1122,24 +1343,43 @@
           <button class="call-hangup" id="callHangup" aria-label="挂断">${LL.icon('phone')}</button>
           ${fromMe ? '' : `<button class="call-answer" id="callAnswer" aria-label="接听">${LL.icon('phone')}</button>`}
         </div>
-      </div>`;
+      </div>
+      <button class="call-eye" id="callEye" aria-label="显示或隐藏通话信息">${LL.icon('eye')}</button>`;
     const mini = LL.el('div', 'call-mini');
     mini.innerHTML = `<span class="cm-dot"></span><span class="cm-avatar">${LL.avatarHTML(s.them)}</span>
       <span class="cm-copy"><b>${esc(s.them.name)}</b><span id="callMiniText">${fromMe ? '正在呼叫…' : '来电…'}</span></span>`;
     host.append(layer, mini);
     requestAnimationFrame(() => layer.classList.add('open'));
 
-    call = {layer, mini, seconds:0, connected:isRestore, muted:false, speaker:false, video:false, timer:null, answerTimer:null, fromMe:isRestore ? !!active.fromMe : !!fromMe, startedAt:isRestore ? active.startedAt : 0};
+    call = {layer, mini, seconds:0, connected:isRestore, muted:false, speaker:false, video:false, timer:null, answerTimer:null, fromMe:isRestore ? !!active.fromMe : !!fromMe, startedAt:isRestore ? active.startedAt : 0, mediumPos:null};
     const $q = sel => layer.querySelector(sel);
 
     $q('#callMinBtn').onclick = minimizeCall;
     $q('#callHangup').onclick = endCall;
+    const expandBtn = $q('#callExpandBtn');
+    if (expandBtn) expandBtn.onclick = expandCall;
+    const eyeBtn = $q('#callEye');
+    if (eyeBtn) eyeBtn.onclick = () => {
+      const hidden = layer.classList.toggle('peek-off');
+      eyeBtn.innerHTML = LL.icon(hidden ? 'eye-off' : 'eye');
+      eyeBtn.setAttribute('aria-label', hidden ? '显示通话信息' : '隐藏通话信息');
+    };
+    /* tapping the medium card itself returns to full screen */
+    layer.addEventListener('click', e => {
+      if (!layer.classList.contains('medium')) return;
+      if (layer.classList.contains('peek-off')) return;
+      if (e.target.closest('button')) return;
+      if (Date.now() - (layer._dragGuard || 0) < 300) return;
+      expandCall();
+    });
     const answerBtn = $q('#callAnswer');
     if (answerBtn) answerBtn.onclick = answerCall;
     initMiniDrag(mini);
+    initMediumDrag(layer);
 
     if (isRestore){
       layer.classList.add('connected', 'minimized');
+      layer.classList.remove('medium');
       mini.classList.add('show');
       if (answerBtn) answerBtn.remove();
       const state = $q('#callState');
@@ -1293,8 +1533,83 @@
     mini.addEventListener('pointercancel', finish);
   }
 
+  function placeMedium(layer, pos){
+    if (!layer) return;
+    if (pos){
+      layer.style.left = pos.left + 'px';
+      layer.style.top = pos.top + 'px';
+      layer.style.right = 'auto';
+      layer.style.bottom = 'auto';
+    } else {
+      layer.style.left = '';
+      layer.style.top = '';
+      layer.style.right = '';
+      layer.style.bottom = '';
+    }
+  }
+
+  function initMediumDrag(layer){
+    const host = document.getElementById('phone');
+    if (!host) return;
+    let dragging = false, moved = false;
+    let startX = 0, startY = 0, baseX = 0, baseY = 0;
+    const pad = 8;
+
+    layer.addEventListener('pointerdown', e => {
+      if (!call || !layer.classList.contains('medium')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.target.closest('button')) return;
+      const lr = layer.getBoundingClientRect();
+      const hr = host.getBoundingClientRect();
+      baseX = lr.left - hr.left;
+      baseY = lr.top - hr.top;
+      placeMedium(layer, {left: baseX, top: baseY});
+      if (call) call.mediumPos = {left: baseX, top: baseY};
+      startX = e.clientX;
+      startY = e.clientY;
+      dragging = true;
+      moved = false;
+      layer.classList.add('dragging');
+      try { layer.setPointerCapture(e.pointerId); } catch(err){}
+      e.preventDefault();
+    });
+
+    layer.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const hr = host.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+      const nx = Math.max(pad, Math.min(hr.width - lr.width - pad, baseX + dx));
+      const ny = Math.max(pad, Math.min(hr.height - lr.height - pad, baseY + dy));
+      placeMedium(layer, {left: nx, top: ny});
+      if (call) call.mediumPos = {left: nx, top: ny};
+    });
+
+    const finish = e => {
+      if (!dragging) return;
+      dragging = false;
+      layer.classList.remove('dragging');
+      try { layer.releasePointerCapture(e.pointerId); } catch(err){}
+      if (moved) layer._dragGuard = Date.now();
+    };
+    layer.addEventListener('pointerup', finish);
+    layer.addEventListener('pointercancel', finish);
+  }
+
   function minimizeCall(){
     if (!call) return;
+    /* full screen → medium card → mini floating window */
+    if (!call.layer.classList.contains('medium') && !call.layer.classList.contains('minimized')){
+      call.layer.classList.add('medium');
+      call.layer.classList.remove('minimized');
+      call.mini.classList.remove('show');
+      placeMedium(call.layer, call.mediumPos);
+      return;
+    }
+    call.layer.classList.remove('medium');
+    placeMedium(call.layer, null);
     call.layer.classList.add('minimized');
     call.mini.classList.add('show');
   }
@@ -1302,6 +1617,8 @@
   function expandCall(){
     if (!call) return;
     call.layer.classList.remove('minimized');
+    call.layer.classList.remove('medium');
+    placeMedium(call.layer, null);
     call.layer.classList.add('open');
     call.mini.classList.remove('show');
   }
@@ -1352,7 +1669,7 @@
   }
 
   LL.chat = {
-    start, render, triggerReply, patMeToThem, sendText, sendImage, sendSticker,
+    start, render, triggerReply, patMeToThem, pushMusic: pushMusicMsg, sendText, sendImage, sendSticker,
     pushQuestion, scheduleAnswer, stopTimers, restartProactive: scheduleProactive,
     closePanels: closeEmoji, scrollBottom, startCall, startIncomingCall, applyCallBgs,
     restoreCall, poke: pokeBurst,

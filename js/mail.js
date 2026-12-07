@@ -81,9 +81,20 @@
     if (!s) return [];
     return s.cards.filter(c => c && c.enabled && c.text && s.blockedGroups.indexOf(c.group) === -1);
   }
-  function pickCard(){
-    const pool = cardPool();
-    return pool.length ? LL.pick(pool) : null;
+  function mailCardCount(){
+    const set = settings();
+    return LL.clamp(Math.round(Number(set.mailCards) || 2), 1, 10);
+  }
+  function pickCards(){
+    const pool = cardPool().slice();
+    if (!pool.length) return [];
+    const count = Math.min(pool.length, mailCardCount());
+    const out = [];
+    for (let i = 0; i < count; i++){
+      const idx = LL.randInt(0, pool.length - 1);
+      out.push(pool.splice(idx, 1)[0]);
+    }
+    return out;
   }
 
   function unreadCount(){
@@ -105,12 +116,15 @@
     return LL.appStack.some(a => a && a.root && a.root.dataset.mail === '1');
   }
 
-  function addThemLetter(card, replyTo){
+  function addThemLetter(cards, replyTo){
     const m = ensure();
-    if (!m || !card) return null;
+    const list = (Array.isArray(cards) ? cards : [cards])
+      .filter(c => c && String(c.text == null ? '' : c.text).trim());
+    if (!m || !list.length) return null;
+    const text = list.map(c => String(c.text).trim()).join('\n');
     const letter = {
-      id: LL.uid(), from:'them', text:String(card.text), ts:Date.now(),
-      read:false, cardId:card.id, replyTo:replyTo || null,
+      id: LL.uid(), from:'them', text, ts:Date.now(),
+      read:false, cardId:list[0].id, cardIds:list.map(c => c.id), replyTo:replyTo || null,
       kind:replyTo ? 'reply' : 'proactive'
     };
     if (inMailbox()) letter.read = true;
@@ -169,9 +183,9 @@
       }
       if (now < letter.dueAt) return;
       if (!canReply()) return;
-      const card = pickCard();
-      if (!card) return;
-      addThemLetter(card, letter.id);
+      const cards = pickCards();
+      if (!cards.length) return;
+      addThemLetter(cards, letter.id);
       changed = true;
     });
 
@@ -181,8 +195,8 @@
     }
     if (now >= m.nextProactiveAt){
       if (canProactive()){
-        const card = pickCard();
-        if (card) addThemLetter(card, null);
+        const cards = pickCards();
+        if (cards.length) addThemLetter(cards, null);
         m.nextProactiveAt = now + LL.randInt(30, 120) * 60000;
       } else {
         m.nextProactiveAt = now + 60 * 60000;
@@ -238,18 +252,12 @@
     const list = groups[mailTab];
     const empty = EMPTY[mailTab];
     const used = themToday();
-    const note = mailTab === 'inbox'
-      ? 'TA 主动写给你的信'
-      : mailTab === 'sent'
-        ? '你寄出的信，等待或已经收到回信'
-        : 'TA 从字卡库中选择字卡写给你的回信';
     content.innerHTML = `<div class="mail-wrap">
       <div class="mail-hero">
         <div class="mail-hero-mark">${LL.icon('mail')}</div>
         <div class="mail-hero-copy">
           <div class="mail-hero-kicker">LOVE LETTERS</div>
           <h2>仅以此信代我拥抱你</h2>
-          <p>TA 会在 24 小时内从字卡库选一张字卡回信。</p>
         </div>
       </div>
       <div class="mail-quota">
@@ -260,7 +268,6 @@
         ${TABS.map(t => `<button data-mail-tab="${t.key}" class="${mailTab === t.key ? 'active' : ''}">${t.label}<i>${groups[t.key].length}</i></button>`).join('')}
       </div>
       ${mailTab === 'sent' ? `<button class="btn primary block mail-write" id="mailWriteBtn">${LL.icon('edit')}写一封信</button>` : ''}
-      <div class="mail-tab-note">${note}</div>
       <div class="mail-list">${list.length ? list.map(letterHTML).join('') : `<div class="mail-empty">${LL.icon(empty.icon)}<p>${empty.title}<br>${empty.note}</p></div>`}</div>
     </div>`;
     const write = content.querySelector('#mailWriteBtn');
@@ -336,8 +343,7 @@
     const orig = replyTo ? m.letters.find(x => x.id === replyTo) : null;
     const wrap = LL.el('div', 'mail-compose');
     wrap.innerHTML = `${orig ? `<div class="mail-reply-to"><span>回给 ${esc(st().them.name)}</span><p>${esc(orig.text)}</p></div>` : ''}
-      <textarea class="input mail-textarea" rows="7" maxlength="2000" placeholder="写下想说的话…"></textarea>
-      <div class="mail-compose-note">寄出后，TA 会在 24 小时内从字卡库选一张字卡回信。</div>`;
+      <textarea class="input mail-textarea" rows="7" maxlength="2000" placeholder="写下想说的话…"></textarea>`;
     let sheet;
     const send = () => {
       const ta = wrap.querySelector('textarea');

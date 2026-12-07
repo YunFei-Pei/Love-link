@@ -74,14 +74,14 @@
           <div class="settings-title">Appearance</div>
           <div class="settings-card">
             <div class="set-row col" style="padding-bottom:2px">
-              <div class="set-label">主题</div>
+              <div class="set-label">显示模式</div>
               <div class="theme-choice">
                 ${themes.map(([k,label,ic]) => `<button class="theme-opt${set.theme===k?' active':''}" data-theme="${k}">${LL.icon(ic)}<span>${label}</span></button>`).join('')}
               </div>
             </div>
             <div class="set-row"><div class="set-label">显示头像</div>${sw('showAvatar')}</div>
             <div class="set-row">
-              <div class="set-label">美化<small>字体、气泡、状态栏、图标</small></div>
+              <div class="set-label">美化</div>
               <button class="btn sm" id="openBeautifyBtn">打开</button>
             </div>
           </div>
@@ -133,26 +133,35 @@
             </div>
           </div>
 
-          <div class="settings-title">Mailbox<small>信件会从字卡库中抽取内容</small></div>
+          <div class="settings-title">Mailbox</div>
           <div class="settings-card">
-            <div class="set-row" style="border-bottom:0">
-              <div class="set-label">对方每天写信总数<small>主动来信 + 回信合计</small></div>
+            <div class="set-row">
+              <div class="set-label">对方每天写信总数</div>
               <div class="dual">
                 <input class="input" type="number" data-num="mailTotalMin" min="0" max="3" value="${set.mailTotalMin}"><span>~</span>
                 <input class="input" type="number" data-num="mailTotalMax" min="0" max="3" value="${set.mailTotalMax}"><span>封</span>
               </div>
             </div>
-            <div class="beautify-note" style="padding:0 2px 12px">每天在这个区间内随机取一个总数，主动来信和回信共用这个额度。</div>
+            <div class="set-row" style="border-bottom:0">
+              <div class="set-label">每封信字卡数</div>
+              <div class="dual">
+                <input class="input" type="number" data-num="mailCards" min="1" max="10" value="${set.mailCards}"><span>条</span>
+              </div>
+            </div>
+            <p class="settings-note">TA 写信或回信时，会从字卡库挑选这么多条拼成一封。</p>
           </div>
 
-          <div class="settings-title">Probability<small>行为概率 · 0% 即关闭</small></div>
+          <div class="settings-title">Probability</div>
           <div class="settings-card">
-            <div class="set-row" style="border-bottom:0"><div class="set-label">来电概率<small>主动消息触发时</small></div><span class="set-value" data-val="callRate">${set.callRate}%</span></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">来电概率</div><span class="set-value" data-val="callRate">${set.callRate}%</span></div>
             <div class="range-row"><input type="range" data-range="callRate" min="0" max="100" step="5" value="${set.callRate}"></div>
             <div class="set-row" style="border-bottom:0"><div class="set-label">拍一拍概率</div><span class="set-value" data-val="patRate">${set.patRate}%</span></div>
             <div class="range-row"><input type="range" data-range="patRate" min="0" max="100" step="5" value="${set.patRate}"></div>
-            <div class="set-row" style="border-bottom:0"><div class="set-label">发表情包概率<small>从 TA 的表情包中抽取</small></div><span class="set-value" data-val="stickerRate">${set.stickerRate}%</span></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">发表情包概率</div><span class="set-value" data-val="stickerRate">${set.stickerRate}%</span></div>
             <div class="range-row"><input type="range" data-range="stickerRate" min="0" max="100" step="5" value="${set.stickerRate}"></div>
+            <div class="set-row" style="border-bottom:0"><div class="set-label">相册发图概率</div><span class="set-value" data-val="albumSendRate">${set.albumSendRate}%</span></div>
+            <div class="range-row"><input type="range" data-range="albumSendRate" min="0" max="100" step="5" value="${set.albumSendRate}"></div>
+            <p class="settings-note">TA 会从相册随机挑一张照片发到聊天。</p>
             <div class="set-row" style="border-bottom:0"><div class="set-label">引用概率</div><span class="set-value" data-val="quoteRate">${set.quoteRate}%</span></div>
             <div class="range-row"><input type="range" data-range="quoteRate" min="0" max="100" step="5" value="${set.quoteRate}"></div>
             <div class="set-row" style="border-bottom:0"><div class="set-label">已读不回概率</div><span class="set-value" data-val="readIgnoreRate">${set.readIgnoreRate}%</span></div>
@@ -190,7 +199,7 @@
 
           <div class="settings-title">Sound &amp; Notice</div>
           <div class="settings-card">
-            <div class="set-row"><div class="set-label">系统通知<small>离开页面后仍会提醒</small></div>${sw('notify')}</div>
+            <div class="set-row"><div class="set-label">系统通知</div>${sw('notify')}</div>
             <div class="set-row"><div class="set-label">发送音效</div>${sw('sound')}</div>
             <div class="set-row"><div class="set-label">随机音效</div>${sw('soundRandom')}</div>
             <div id="soundList"></div>
@@ -221,7 +230,7 @@
             const label = content.querySelector(`[data-val="${key}"]`);
             if (label){
               if (key === 'fontSize') label.textContent = v;
-              else if (['readIgnoreRate','quoteRate','recallRate','callRate','patRate','stickerRate'].includes(key)) label.textContent = v + '%';
+              else if (['readIgnoreRate','quoteRate','recallRate','callRate','patRate','stickerRate','albumSendRate'].includes(key)) label.textContent = v + '%';
               else label.textContent = v;
             }
             if (key === 'readIgnoreRate') set.readIgnore = v > 0;
@@ -546,10 +555,10 @@
     {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
     {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
-    {key:'stickers', name:'表情包', icon:'smile', cls:'g-amber'},
+    {key:'album', name:'相册', icon:'camera', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
     {key:'status', name:'状态', icon:'sparkle', cls:'g-mint'},
-    {key:'avatar', name:'头像昵称', icon:'user', cls:'g-sky'},
+    {key:'anniv', name:'纪念日', icon:'cal', cls:'g-rose'},
     {key:'beautify', name:'美化', icon:'image', cls:'g-rose'},
     {key:'settings', name:'设置', icon:'settings', cls:'g-slate'},
     {key:'data', name:'数据', icon:'database', cls:'g-green'}
@@ -564,8 +573,7 @@
           <b>${esc(def.name || '')}</b>
           <span>圆角方形 · 功能大全同款样式</span>
         </div>
-      </div>
-      <p class="beautify-note">这就是它在功能大全里的样子，点“使用”立即生效。</p>`;
+      </div>`;
     LL.sheet({
       title:'预览样式',
       body,
@@ -588,6 +596,7 @@
           const sleepBgStyle = set.sleepWallpaper ? `background-image:url('${esc(set.sleepWallpaper)}')` : '';
           const studyBgStyle = set.studyWallpaper ? `background-image:url('${esc(set.studyWallpaper)}')` : '';
           const musicBgStyle = set.musicBg ? `background-image:url('${esc(set.musicBg)}')` : '';
+          const callVoiceBgStyle = set.callVoiceBg ? `background-image:url('${esc(set.callVoiceBg)}')` : '';
           content.innerHTML = `<div class="beautify-wrap">
             <div class="beautify-card small">
               <div class="beautify-head">
@@ -602,7 +611,6 @@
                 <button class="btn sm primary" id="pickStatus">${LL.icon('upload')}上传图片</button>
                 <button class="btn sm ghost" id="clearStatus">清除</button>
               </div>
-              <p class="beautify-note">图片会铺在首页问候与时间下方，并自动加上柔和的遮盖层，保证文字清晰。</p>
             </div>
 
             <div class="beautify-card small">
@@ -627,7 +635,6 @@
                 <button class="btn sm primary" id="pickMusicBg">${LL.icon('upload')}听歌背景</button>
                 <button class="btn sm ghost" id="clearMusicBg">清除</button>
               </div>
-              <p class="beautify-note tiny">壁纸只显示在对应的「一起睡觉 / 一起学习 / 一起听歌」页面，可随全量备份导出。</p>
             </div>
 
             <div class="beautify-card">
@@ -653,6 +660,20 @@
 
             <div class="beautify-card">
               <div class="beautify-head">
+                <h3>主题色</h3>
+                <span class="bh-note">整体色系</span>
+              </div>
+              <div class="scheme-row">
+                ${LL.THEME_SCHEMES.map(t => `
+                  <button class="scheme-opt${set.themeColor === t.key ? ' active' : ''}" data-scheme="${t.key}">
+                    <span class="scheme-dot s-${t.key}"></span>
+                    <span>${esc(t.name)}</span>
+                  </button>`).join('')}
+              </div>
+            </div>
+
+            <div class="beautify-card">
+              <div class="beautify-head">
                 <h3>字体</h3>
                 <span class="bh-note">系统字体</span>
               </div>
@@ -668,7 +689,6 @@
                 </select>
               </div>
               <div class="set-stack"><textarea class="input" data-css="customUiCss" placeholder="https://…/font.ttf 或 @font-face { … }">${esc(set.customUiCss)}</textarea></div>
-              <p class="beautify-note tiny">支持 ttf / otf / woff / woff2 / ttc 直链，也可以粘贴 Google Fonts 或完整 @font-face CSS。</p>
               <div class="beautify-actions">
                 <button class="btn sm ghost" id="clearFont">${LL.icon('trash')}一键清空字体 CSS</button>
               </div>
@@ -684,18 +704,17 @@
                 <span class="bd me message-sent" style="border-radius:${set.bubbleRadius}px">我</span>
               </div>
               <div class="set-row" style="border-bottom:0;padding-top:2px">
-                <div class="set-label">气泡选择<small>蓝白 / 灰白 / 仿Q蓝 / 黑白 / 方正</small></div>
+                <div class="set-label">气泡选择</div>
               </div>
               <div class="bubble-presets">
                 ${Object.keys(BUBBLE_PRESETS).map(k => `<button class="bp-opt${set.customBubbleCss === BUBBLE_PRESETS[k].css ? ' active' : ''}" data-bp="${k}">${BUBBLE_PRESETS[k].name}</button>`).join('')}
               </div>
               <div class="set-row" style="border-bottom:0;padding-top:2px">
-                <div class="set-label">圆角大小<small>0 为方形</small></div>
+                <div class="set-label">圆角大小</div>
                 <span class="set-value" id="bubbleRadiusVal">${set.bubbleRadius}px</span>
               </div>
               <div class="range-row"><input type="range" id="bubbleRadiusRange" min="0" max="28" step="1" value="${set.bubbleRadius}"></div>
               <div class="set-stack"><textarea class="input" data-css="customBubbleCss" placeholder="https://…/font.ttf 或气泡 CSS">${esc(set.customBubbleCss)}</textarea></div>
-              <p class="beautify-note tiny">往左是方形，往右是圆形。自定义气泡 CSS 可用 <code>.message-sent</code> / <code>.message-received</code>，其圆角会覆盖滑杆设置。</p>
               <div class="beautify-actions">
                 <button class="btn sm ghost" id="clearBubble">${LL.icon('trash')}一键清空气泡 CSS</button>
               </div>
@@ -704,17 +723,16 @@
             <div class="beautify-card small">
               <div class="beautify-head">
                 <h3>语音通话</h3>
-                <span class="bh-note">背景</span>
+                <span class="bh-note">通话界面</span>
               </div>
-              <div class="beautify-preview" id="callVoiceBgPreview" style="background:${/^https?:|^data:image/.test(set.callVoiceBg) ? `background-image:url('${esc(set.callVoiceBg)}')` : 'background-color:#9a948a'}">
-                <div class="bp-greet">语音</div>
-                <div class="bp-clock">21:08</div>
+              <div class="set-row" style="border-bottom:0;padding:2px 0 0">
+                <div class="set-label">背景</div>
+                <div class="dual" style="align-items:center">
+                  <span class="call-bg-thumb" style="${callVoiceBgStyle}"></span>
+                  <button class="btn sm" id="pickCallVoiceBg">${LL.icon('upload')}上传</button>
+                  <button class="btn sm ghost" id="clearCallVoiceBg">清除</button>
+                </div>
               </div>
-              <div class="beautify-actions">
-                <button class="btn sm primary" id="pickCallVoiceBg">${LL.icon('upload')}上传</button>
-                <button class="btn sm ghost" id="clearCallVoiceBg">清除</button>
-              </div>
-              <p class="beautify-note tiny">挂断后随时更换</p>
               <div class="beautify-head" style="margin-top:16px">
                 <h3>来电铃声</h3>
                 <span class="bh-note">${set.callRingtone ? '已设置' : '未设置'}</span>
@@ -724,10 +742,8 @@
                 <button class="btn sm" id="testRingtone">${LL.icon('play')}试听</button>
                 <button class="btn sm ghost" id="clearRingtone">清除</button>
               </div>
-              <p class="beautify-note tiny" id="ringtoneName">${esc(set.callRingtoneName || '支持 mp3 / wav / m4a，建议 3MB 以内')}</p>
+              ${set.callRingtoneName ? `<p class="beautify-note tiny" id="ringtoneName">${esc(set.callRingtoneName)}</p>` : ''}
             </div>
-
-            <p class="beautify-note">图标建议使用正方形图片，上传后会自动裁切为圆角。所有图片保存在本地，可随全量备份一起导出。</p>
           </div>`;
 
           bindCssFields(content, set);
@@ -749,6 +765,16 @@
               LL.save();
             });
           }
+          content.querySelectorAll('.scheme-opt').forEach(btn => {
+            btn.onclick = () => {
+              const key = btn.dataset.scheme;
+              if (!LL.THEME_SCHEMES.some(x => x.key === key)) return;
+              set.themeColor = key;
+              LL.applyTheme();
+              LL.save();
+              content.querySelectorAll('.scheme-opt').forEach(x => x.classList.toggle('active', x === btn));
+            };
+          });
           const brRange = content.querySelector('#bubbleRadiusRange');
           if (brRange){
             brRange.addEventListener('input', () => {
@@ -934,7 +960,7 @@
 
           <div class="data-card">
             <h3>${LL.icon('download')}全量备份</h3>
-            <p>包括聊天、信箱、一起睡觉、一起学习、一起听歌、字卡、表情、拍一拍、状态、问卷、形象与全部设置。</p>
+            <p>包括聊天、信箱、一起睡觉、一起学习、一起听歌、相册、字卡、表情、拍一拍、状态、问卷、形象与全部设置。</p>
             <div class="data-actions">
               <button class="btn primary" id="exportAll">${LL.icon('download')}导出</button>
               <button class="btn" id="importAll">${LL.icon('upload')}导入</button>

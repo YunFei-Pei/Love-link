@@ -1,4 +1,4 @@
-﻿/* ============ tabbar ============ */
+/* ============ tabbar ============ */
 .screen{padding-bottom:calc(var(--nav-h) + var(--safe-b))}
 .screen-chat{padding-bottom:calc(var(--nav-h) + var(--safe-b))}
 .tabbar{
@@ -185,6 +185,14 @@
 .g-peach{background:linear-gradient(145deg,#ffc1a5,#f47554)}
 .g-plum{background:linear-gradient(145deg,#d7a8ff,#9a4ff0)}
 .g-gold{background:linear-gradient(145deg,#ffd98a,#f0a02a)}
+/* 功能大全图标 · 跟随主题色的半透明底色 + 白色图形 */
+.app-icon[class*="g-"],
+.ip-tile[class*="g-"]{
+  background:linear-gradient(145deg,var(--icon-a),var(--icon-b));
+  color:#fff;
+  box-shadow:0 10px 22px rgba(var(--accent-rgb),.18), inset 0 1px 0 rgba(255,255,255,.4);
+}
+.app-icon[class*="g-"] .ico{filter:drop-shadow(0 1px 2px rgba(0,0,0,.16))}
 .home-quote{
   position:relative;
   margin-top:auto;padding-top:30px;
@@ -212,7 +220,7 @@
   background:var(--surface-2);border-radius:14px;padding:9px 12px;
   border:1px solid transparent;transition:border-color .2s;
 }
-.search-box:focus-within{border-color:rgba(7,193,96,.3)}
+.search-box:focus-within{border-color:rgba(var(--accent-rgb),.3)}
 .search-box .ico{width:17px;height:17px;color:var(--text-3);flex:none}
 .search-box input{flex:1;min-width:0;border:0;background:transparent;font-size:.82rem;color:var(--text)}
 .search-box input::placeholder{color:var(--text-3)}
@@ -467,7 +475,7 @@
   transition:transform .15s,border-color .2s;
 }
 .nick-chip:active{transform:scale(.95)}
-.nick-chip.current{border-color:rgba(7,193,96,.45);background:var(--green-soft);color:var(--green-deep);font-weight:600}
+.nick-chip.current{border-color:rgba(var(--accent-rgb),.45);background:var(--green-soft);color:var(--green-deep);font-weight:600}
 .nick-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nick-chip.add{border:1px dashed var(--line-2);background:transparent;color:var(--text-3)}.beautify-note{font-size:.62rem;color:var(--text-3);line-height:1.7;padding:8px 4px 0}
 .icon-preview{padding:2px 0 0}
