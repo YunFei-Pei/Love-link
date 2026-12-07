@@ -138,17 +138,18 @@
             <div class="set-row">
               <div class="set-label">对方每天写信总数</div>
               <div class="dual">
-                <input class="input" type="number" data-num="mailTotalMin" min="0" max="3" value="${set.mailTotalMin}"><span>~</span>
-                <input class="input" type="number" data-num="mailTotalMax" min="0" max="3" value="${set.mailTotalMax}"><span>封</span>
+                <input class="input" type="number" data-num="mailTotalMin" min="0" max="10" value="${set.mailTotalMin}"><span>~</span>
+                <input class="input" type="number" data-num="mailTotalMax" min="0" max="10" value="${set.mailTotalMax}"><span>封</span>
               </div>
             </div>
             <div class="set-row" style="border-bottom:0">
               <div class="set-label">每封信字卡数</div>
               <div class="dual">
-                <input class="input" type="number" data-num="mailCards" min="1" max="10" value="${set.mailCards}"><span>条</span>
+                <input class="input" type="number" data-num="mailCardsMin" min="1" max="10" value="${set.mailCardsMin}"><span>~</span>
+                <input class="input" type="number" data-num="mailCardsMax" min="1" max="10" value="${set.mailCardsMax}"><span>条</span>
               </div>
             </div>
-            <p class="settings-note">TA 写信或回信时，会从字卡库挑选这么多条拼成一封。</p>
+            <p class="settings-note">TA 写信或回信时，会从字卡库随机挑选这个范围内的条数拼成一封。</p>
           </div>
 
           <div class="settings-title">Probability</div>
@@ -276,6 +277,14 @@
                 else { set.mailTotalMin = set.mailTotalMax; minEl.value = set.mailTotalMin; }
               }
               if (LL.mail) LL.mail.rollQuota();
+            }
+            if (key === 'mailCardsMin' || key === 'mailCardsMax'){
+              const minEl = content.querySelector('[data-num="mailCardsMin"]');
+              const maxEl = content.querySelector('[data-num="mailCardsMax"]');
+              if (Number(minEl.value) > Number(maxEl.value)){
+                if (key === 'mailCardsMin'){ set.mailCardsMax = set.mailCardsMin; maxEl.value = set.mailCardsMax; }
+                else { set.mailCardsMin = set.mailCardsMax; minEl.value = set.mailCardsMin; }
+              }
             }
             if (key === 'proactiveMin' || key === 'proactiveMax'){
               const minEl = content.querySelector('[data-num="proactiveMin"]');

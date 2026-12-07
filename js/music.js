@@ -124,7 +124,7 @@
     audio.addEventListener('loadedmetadata', tick);
     audio.addEventListener('play', updatePlayBtn);
     audio.addEventListener('pause', updatePlayBtn);
-    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('ended', () => { onEnded(); });
     audio.addEventListener('error', onAudioError);
     audio.addEventListener('playing', () => { errStreak = 0; });
     return audio;
@@ -1121,9 +1121,8 @@
     b.setAttribute('aria-label', playing ? '暂停' : '播放');
     const disc = view.content.querySelector('#mpDisc');
     if (disc) disc.classList.toggle('spin', playing);
-    const mini = view.content.querySelector('#mpMiniBtn');
-    if (mini) mini.innerHTML = LL.icon(playing ? 'pause' : 'play');
   }
+
 
   function openManualSheet(){
     const body = LL.el('div', 'msheet');
@@ -1164,7 +1163,6 @@
         return () => {
           if (view && view.content === content) view = null;
           stopPreview();
-          if (audio && !audio.paused) audio.pause();
         };
       }
     });

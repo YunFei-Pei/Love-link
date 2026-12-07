@@ -68,6 +68,7 @@
       LL.mail.start();
       LL.together.start();
       LL.music.start();
+      LL.album.start();
       LL.hub.start();
     } catch(e){ console.error(e); }
 

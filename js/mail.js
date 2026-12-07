@@ -4,7 +4,7 @@
   const LL = window.LL;
   const esc = LL.esc;
 
-  const DAY_MAX = 3;
+  const DAY_MAX = 10;
   const HOUR = 60 * 60 * 1000;
   const TABS = [
     {key:'inbox', label:'他的来信'},
@@ -81,14 +81,17 @@
     if (!s) return [];
     return s.cards.filter(c => c && c.enabled && c.text && s.blockedGroups.indexOf(c.group) === -1);
   }
-  function mailCardCount(){
+  function mailCardRange(){
     const set = settings();
-    return LL.clamp(Math.round(Number(set.mailCards) || 2), 1, 10);
+    const min = LL.clamp(Math.round(Number(set.mailCardsMin) || 1), 1, 10);
+    const max = LL.clamp(Math.round(Number(set.mailCardsMax) || min), min, 10);
+    return {min, max};
   }
   function pickCards(){
     const pool = cardPool().slice();
     if (!pool.length) return [];
-    const count = Math.min(pool.length, mailCardCount());
+    const r = mailCardRange();
+    const count = Math.min(pool.length, LL.randInt(r.min, r.max));
     const out = [];
     for (let i = 0; i < count; i++){
       const idx = LL.randInt(0, pool.length - 1);

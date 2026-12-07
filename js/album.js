@@ -44,6 +44,76 @@
     return s.cards.filter(c => c && c.text && c.enabled !== false && blocked.indexOf(c.group) === -1);
   }
 
+  /* TA 对照片的第一次评论不会立刻出现：可能几分钟、几小时，甚至几天后 */
+  const REPLY_DELAYS = [
+    {weight: 55, min: 2 * 60 * 1000, max: 45 * 60 * 1000},
+    {weight: 30, min: 60 * 60 * 1000, max: 12 * 60 * 60 * 1000},
+    {weight: 15, min: 24 * 60 * 60 * 1000, max: 7 * 24 * 60 * 60 * 1000}
+  ];
+  let replyTimer = null;
+  let replyStarted = false;
+  let liveRefresh = null;
+  let liveComments = null;
+  let liveScheduleRecall = null;
+
+  function pickReplyDelay(){
+    let r = Math.random() * 100;
+    for (const bucket of REPLY_DELAYS){
+      if (r < bucket.weight) return LL.randInt(bucket.min, bucket.max);
+      r -= bucket.weight;
+    }
+    return LL.randInt(REPLY_DELAYS[0].min, REPLY_DELAYS[0].max);
+  }
+
+  function scheduleReply(photo, card){
+    if (!photo) return;
+    if (photo.replyAt) return;
+    if (Array.isArray(photo.comments) && photo.comments.length) return;
+    let chosen = card;
+    if (!chosen){
+      const pool = cardPool();
+      if (!pool.length) return;
+      chosen = LL.pick(pool);
+    }
+    if (!chosen) return;
+    photo.pendingCard = chosen;
+    photo.replyAt = Date.now() + pickReplyDelay();
+    LL.save();
+  }
+
+  function tick(){
+    const s = st();
+    if (!s) return;
+    ensureAlbum();
+    const now = Date.now();
+    const due = photos().filter(p => p && p.replyAt && p.replyAt <= now);
+    if (!due.length) return;
+    let changed = false;
+    due.forEach(p => {
+      const card = p.pendingCard || (pool.length ? LL.pick(pool) : null);
+      if (!card) return;
+      if (!Array.isArray(p.comments)) p.comments = [];
+      const comment = {id: LL.uid(), from:'them', text: String(card.text == null ? '' : card.text).trim(), ts: now, recalled:false};
+      p.comments.push(comment);
+      delete p.replyAt;
+      delete p.pendingCard;
+      changed = true;
+      if (liveScheduleRecall) liveScheduleRecall(comment);
+    });
+    if (!changed) return;
+    LL.save();
+    if (liveRefresh) liveRefresh();
+    if (liveComments) liveComments();
+    LL.toast('TA 评论了相册里的照片', 'good');
+  }
+
+  function start(){
+    if (replyStarted) return;
+    replyStarted = true;
+    tick();
+    replyTimer = setInterval(tick, 30000);
+  }
+
   function compress(file){
     return new Promise(resolve => {
       const url = URL.createObjectURL(file);
@@ -75,6 +145,7 @@
 
   function open(){
     ensureAlbum();
+    tick();
     let filter = '__all__';
     let viewToken = 0;
     let refresh = () => {};
@@ -164,7 +235,7 @@
         const list = Array.isArray(photo.comments) ? photo.comments : [];
         comments.innerHTML = '';
         if (!list.length){
-          comments.appendChild(LL.el('div', 'alv-comments-empty', '还没有评论，写一句或等 TA 选张字卡吧'));
+          comments.appendChild(LL.el('div', 'alv-comments-empty', '还没有评论，TA 会在几分钟到几天后回来看看这张照片'));
         } else {
           list.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(c => {
             const row = LL.el('div', 'alv-comment' + (c.recalled ? ' recalled' : '') + (c.from === 'me' ? ' mine' : ''));
@@ -197,6 +268,10 @@
         }
         count.textContent = String(list.filter(c => !c.recalled).length);
       };
+      liveComments = () => {
+        const layer = document.getElementById('sheetLayer');
+        if (token === viewToken && body.isConnected && layer && layer.classList.contains('on')) renderComments();
+      };
       renderComments();
 
       const scheduleThemRecall = comment => {
@@ -218,17 +293,17 @@
           }
         }, LL.randInt(1600, 5000));
       };
+      liveScheduleRecall = scheduleThemRecall;
 
       const addThemCard = () => {
         const pool = cardPool();
         if (!pool.length){ LL.toast('字卡库还没有可用的字卡', 'warn'); return; }
         const card = LL.pick(pool);
         if (!card) return;
-        const comment = addComment(photo, card.text, 'them');
-        if (!comment) return;
-        renderComments();
-        scheduleThemRecall(comment);
-        LL.toast('TA 评论了这张照片', 'good');
+        if (photo.replyAt) delete photo.replyAt;
+        if (photo.pendingCard) delete photo.pendingCard;
+        scheduleReply(photo, card);
+        LL.toast('TA 选好了，会在几天后回来评论你', 'good');
       };
       taPick.onclick = addThemCard;
 
@@ -286,23 +361,8 @@
         LL.toast('照片已删除', 'good');
       };
 
-      /* 第一次打开这张照片时，TA 会从字卡库里挑一句评论 */
-      if (!(Array.isArray(photo.comments) && photo.comments.length)){
-        setTimeout(() => {
-          const layer = document.getElementById('sheetLayer');
-          if (token !== viewToken || !body.isConnected || !layer || !layer.classList.contains('on')) return;
-          const cur = photos().find(p => p.id === photo.id);
-          if (!cur || (Array.isArray(cur.comments) && cur.comments.length)) return;
-          const pool = cardPool();
-          if (!pool.length) return;
-          const card = LL.pick(pool);
-          if (!card) return;
-          const comment = addComment(photo, card.text, 'them');
-          if (!comment) return;
-          renderComments();
-          scheduleThemRecall(comment);
-        }, LL.randInt(700, 1400));
-      }
+      /* 第一次打开这张照片时，TA 会在几分钟到几天后回来评论 */
+      if (!(Array.isArray(photo.comments) && photo.comments.length)) scheduleReply(photo);
     }
 
     function manage(){
@@ -441,9 +501,15 @@
             `共 ${list.length} 张${filter === '__all__' ? '' : ' · ' + LL.esc(filter)}`));
         };
         refresh();
+        liveRefresh = refresh;
+        return () => {
+          if (liveRefresh === refresh) liveRefresh = null;
+          liveComments = null;
+          liveScheduleRecall = null;
+        };
       }
     });
   }
 
-  LL.album = {open};
+  LL.album = {open, start, tick};
 })();

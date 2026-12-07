@@ -143,7 +143,8 @@
         quotaDaily: 9,
         mailTotalMin: 1,
         mailTotalMax: 3,
-        mailCards: 2,
+        mailCardsMin: 1,
+        mailCardsMax: 3,
         appIcons: {},
         statusImage: '',
         widgetBg: '',
@@ -375,8 +376,8 @@
       const pMax = st.settings.mailProactiveMax != null ? st.settings.mailProactiveMax : (st.settings.mailProactive != null ? st.settings.mailProactive : 2);
       const rMin = st.settings.mailRepliesMin != null ? st.settings.mailRepliesMin : (st.settings.mailReplies != null ? st.settings.mailReplies : 1);
       const rMax = st.settings.mailRepliesMax != null ? st.settings.mailRepliesMax : (st.settings.mailReplies != null ? st.settings.mailReplies : 2);
-      st.settings.mailTotalMin = LL.clamp(pMin + rMin, 0, 3);
-      st.settings.mailTotalMax = LL.clamp(pMax + rMax, st.settings.mailTotalMin, 3);
+      st.settings.mailTotalMin = LL.clamp(pMin + rMin, 0, 10);
+      st.settings.mailTotalMax = LL.clamp(pMax + rMax, st.settings.mailTotalMin, 10);
       delete st.settings.mailProactiveMin;
       delete st.settings.mailProactiveMax;
       delete st.settings.mailRepliesMin;
@@ -385,8 +386,14 @@
       delete st.settings.mailReplies;
     }
     if (!st.mailbox || typeof st.mailbox !== 'object') st.mailbox = {letters:[], day:LL.todayKey(), sent:0, replied:0, nextProactiveAt:0};
-    if (st.settings.mailCards == null) st.settings.mailCards = 2;
-    st.settings.mailCards = LL.clamp(Math.round(Number(st.settings.mailCards) || 2), 1, 10);
+    if (st.settings.mailCards != null){
+      const v = LL.clamp(Math.round(Number(st.settings.mailCards) || 1), 1, 10);
+      st.settings.mailCardsMin = v;
+      st.settings.mailCardsMax = v;
+      delete st.settings.mailCards;
+    }
+    st.settings.mailCardsMin = LL.clamp(Math.round(Number(st.settings.mailCardsMin) || 1), 1, 10);
+    st.settings.mailCardsMax = LL.clamp(Math.round(Number(st.settings.mailCardsMax) || st.settings.mailCardsMin), st.settings.mailCardsMin, 10);
     if (!Array.isArray(st.mailbox.letters)) st.mailbox.letters = [];
     if (!st.mailbox.day) st.mailbox.day = LL.todayKey();
     if (st.mailbox.sent == null) st.mailbox.sent = 0;
