@@ -97,35 +97,4 @@
 .msg.flash{background:rgba(var(--accent-rgb),.12);border-radius:18px;transition:background .35s ease}
 .sys-msg.recall{background:rgba(255,255,255,.3);box-shadow:none;color:var(--text-3)}
 
-/* ---------------- music recommendation message ---------------- */
-.music-msg{
-  align-self:center;max-width:88%;display:flex;align-items:center;gap:10px;
-  margin:8px auto;padding:9px 12px 9px 9px;border-radius:16px;
-  background:var(--surface);border:1px solid var(--line);
-  box-shadow:var(--shadow-1);cursor:pointer;
-  transition:transform .16s ease,box-shadow .2s ease;
-}
-.music-msg:active{transform:scale(.97);box-shadow:var(--shadow-2)}
-.music-msg .mm-cover{
-  width:42px;height:42px;border-radius:11px;overflow:hidden;flex:none;
-  display:grid;place-items:center;
-  background:rgba(var(--accent-rgb),.14);color:var(--green);
-}
-.music-msg .mm-cover img{width:100%;height:100%;object-fit:cover;display:block}
-.music-msg .mm-cover .ico{width:18px;height:18px}
-.music-msg .mm-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.music-msg .mm-meta b{
-  font-size:.76rem;font-weight:600;color:var(--text);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.music-msg .mm-meta i{
-  font-size:.62rem;font-style:normal;color:var(--text-3);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.music-msg .mm-go{
-  flex:none;display:inline-flex;align-items:center;gap:3px;
-  font-size:.62rem;font-weight:600;color:var(--green-deep);
-  background:rgba(var(--accent-rgb),.1);padding:5px 8px;border-radius:999px;
-}
-.music-msg .mm-go .ico{width:11px;height:11px}
 

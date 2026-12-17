@@ -134,22 +134,15 @@
         prevTs = m.ts;
         return;
       }
-      if (m.type === 'music' && m.song){
-        const song = m.song;
-        html += `<div class="music-msg" data-msg-id="${m.id}">
-          <span class="mm-cover">${song.cover ? `<img src="${esc(song.cover)}" alt="">` : LL.icon('music')}</span>
-          <span class="mm-meta"><b>${esc(song.title || '一首歌')}</b><i>${esc(song.artist || '未知歌手')}</i></span>
-          <span class="mm-go">${LL.icon('play')}一起听</span>
-        </div>`;
+      if (m.type === 'music'){
+        /* 一起听歌 was removed; hide legacy song cards */
         prevFrom = null;
         prevTs = m.ts;
         return;
       }
       if (m.type === 'system' || m.type === 'pat' || m.type === 'call'){
-        const isMusic = m.type === 'system' && /一起听/.test(m.text);
-        const ico = m.type === 'call' ? LL.icon('phone') : '';
-        const cls = isMusic ? ' sys-msg-music' : `${m.type === 'pat' ? ' pat' : ''}${m.type === 'call' ? ' call' : ''}`;
-        html += `<div class="sys-msg${cls}"${isMusic ? ' onclick="LL.music.open()"' : ''}><span>${esc(m.text)}</span></div>`;
+        const cls = `${m.type === 'pat' ? ' pat' : ''}${m.type === 'call' ? ' call' : ''}`;
+        html += `<div class="sys-msg${cls}"><span>${esc(m.text)}</span></div>`;
         prevFrom = null;
         prevTs = m.ts;
         return;
@@ -220,19 +213,6 @@
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
     maybeRecall(m);
     return m;
-  }
-
-  function pushMusicMsg(rec){
-    if (!st() || !rec) return;
-    const song = Object.assign({}, rec);
-    messages().push({
-      id: LL.uid(), from:'them', type:'music', text:'', ts: Date.now(), read: false, song
-    });
-    LL.save();
-    typing = false;
-    render();
-    notifyIncoming({type:'text', text:`一起听《${song.title || '一首歌'}》`});
-    if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
   }
 
   /* partner may take a message back shortly after sending it */
@@ -434,12 +414,6 @@
     if (callRate && Math.random() * 100 < callRate){ startIncomingCall(); return; }
     const albumRate = LL.clamp(settings().albumSendRate == null ? 8 : settings().albumSendRate, 0, 100);
     if (albumRate && Math.random() * 100 < albumRate && pushAlbumPhoto()) return;
-    const pushRate = LL.clamp(settings().pushRate == null ? 10 : settings().pushRate, 0, 100);
-    const collectRate = LL.clamp(settings().collectRate == null ? 5 : settings().collectRate, 0, 100);
-    const doPush = pushRate && Math.random() * 100 < pushRate;
-    const doFav = collectRate && Math.random() * 100 < collectRate;
-    if (doFav && proactiveCollectFav()) return;
-    if (doPush){ const ok = await pushSongToThem(); if (ok) return; }
     replyPending = true;
     typing = true;
     render();
@@ -622,12 +596,6 @@
       if (longPressed){ longPressed = false; return; }
       const quote = e.target.closest('.quote[data-target]');
       if (quote){ jumpToMessage(quote.dataset.target); return; }
-      const mm = e.target.closest('.music-msg');
-      if (mm){
-        const m = getMsg(mm.dataset.msgId);
-        if (m && m.song && LL.music && LL.music.openSong) LL.music.openSong(m.song);
-        return;
-      }
       const avatar = e.target.closest('.avatar');
       if (avatar){
         if (!avatar.closest('.msg.me')) openPatPicker();
@@ -686,7 +654,7 @@
     render(true);
     triggerReply();
     maybeProactiveIntake();
-    if (!maybePartnerAlbum()) maybePartnerMusic();
+    maybePartnerAlbum();
     if (LL.hub && LL.hub.updateStats) LL.hub.updateStats();
   }
 
@@ -1018,20 +986,6 @@
     return proactiveIntake();
   }
 
-  /* 对方主动搜索一首歌并推给用户（概率由 pushRate 控制） */
-  async function pushSongToThem(){
-    if (!st() || !LL.music || typeof LL.music.taSearchSong !== 'function') return false;
-    try {
-      const rec = await LL.music.taSearchSong();
-      if (!rec) return false;
-      pushMusicMsg(rec);
-      LL.toast(`TA 给你推了《${rec.title || '一首歌'}》`, 'good');
-      return true;
-    } catch(e){
-      return false;
-    }
-  }
-
   /* 对方从相册里随机挑一张照片发到聊天（概率由 albumSendRate 控制） */
   function pushAlbumPhoto(){
     const s = st();
@@ -1050,31 +1004,6 @@
     const rate = LL.clamp(settings().albumSendRate == null ? 8 : settings().albumSendRate, 0, 100);
     if (!rate || Math.random() * 100 >= rate) return false;
     return pushAlbumPhoto();
-  }
-
-  /* 对方主动收藏用户正在听的歌曲（概率 5%） */
-  function proactiveCollectFav(){
-    const s = st();
-    if (!s || !LL.music || typeof LL.music.currentSong !== 'function') return false;
-    const rec = LL.music.currentSong();
-    if (!rec) return false;
-    const ok = LL.music.taCollectFav ? LL.music.taCollectFav(rec) : false;
-    if (!ok) return false;
-    pushSystem(`TA 收藏了你正在听的《${rec.title || '一首歌'}》`, 'system');
-    LL.toast('TA 收藏了你正在听的歌', 'good');
-    return true;
-  }
-
-  /* 用户每次发消息后，对方有独立概率主动推歌 / 收藏 */
-  function maybePartnerMusic(){
-    const s = st();
-    if (!s) return;
-    const pushRate = LL.clamp(settings().pushRate == null ? 10 : settings().pushRate, 0, 100);
-    const collectRate = LL.clamp(settings().collectRate == null ? 5 : settings().collectRate, 0, 100);
-    const doPush = pushRate && Math.random() * 100 < pushRate;
-    const doFav = collectRate && Math.random() * 100 < collectRate;
-    if (doFav && proactiveCollectFav()) return;
-    if (doPush) pushSongToThem();
   }
 
   function openMessageMenu(id){
@@ -1669,7 +1598,7 @@
   }
 
   LL.chat = {
-    start, render, triggerReply, patMeToThem, pushMusic: pushMusicMsg, sendText, sendImage, sendSticker,
+    start, render, triggerReply, patMeToThem, sendText, sendImage, sendSticker,
     pushQuestion, scheduleAnswer, stopTimers, restartProactive: scheduleProactive,
     closePanels: closeEmoji, scrollBottom, startCall, startIncomingCall, applyCallBgs,
     restoreCall, poke: pokeBurst,

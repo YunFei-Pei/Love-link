@@ -119,8 +119,6 @@
         recallRate: 10,
         callRate: 10,
         patRate: 4,
-        pushRate: 10,
-        collectRate: 5,
         albumSendRate: 8,
         stickerRate: 20,
         merge: true,
@@ -153,7 +151,6 @@
         callRingtoneName: '',
         sleepWallpaper: '',
         studyWallpaper: '',
-        musicBg: '',
         quotes: DEFAULT_QUOTES.slice()
       },
       chat: {
@@ -171,15 +168,6 @@
       together: {
         sleep: {active:false, open:false, startedAt:0, endsAt:0, minutes:30, done:false, endedAt:0},
         study: {phase:'idle', endless:false, studyMin:25, breakMin:5, startedAt:0, endsAt:0, cycles:0}
-      },
-      music: {
-        playlist: [],
-        currentId: null,
-        volume: 0.8,
-        repeat: 'list',
-        favSongs: [],
-        favPlaylists: [],
-        pushes: []
       },
       album: {
         groups: ['默认'],
@@ -306,7 +294,6 @@
     if (st.settings.callRingtoneName == null) st.settings.callRingtoneName = '';
     if (st.settings.sleepWallpaper == null) st.settings.sleepWallpaper = '';
     if (st.settings.studyWallpaper == null) st.settings.studyWallpaper = '';
-    if (st.settings.musicBg == null) st.settings.musicBg = '';
     if (!st.together || typeof st.together !== 'object') st.together = {};
     if (!st.together.sleep || typeof st.together.sleep !== 'object') st.together.sleep = {active:false, open:false, startedAt:0, endsAt:0, minutes:30, done:false, endedAt:0};
     if (!st.together.study || typeof st.together.study !== 'object') st.together.study = {phase:'idle', endless:false, studyMin:25, breakMin:5, startedAt:0, endsAt:0, cycles:0};
@@ -326,14 +313,11 @@
     if (tgStudy.startedAt == null) tgStudy.startedAt = 0;
     if (tgStudy.endsAt == null) tgStudy.endsAt = 0;
     if (tgStudy.cycles == null) tgStudy.cycles = 0;
-    if (!st.music || typeof st.music !== 'object') st.music = {playlist:[], currentId:null, volume:.8};
-    if (!Array.isArray(st.music.playlist)) st.music.playlist = [];
-    if (st.music.currentId === undefined) st.music.currentId = null;
-    if (st.music.volume == null) st.music.volume = .8;
-    if (!st.music.repeat) st.music.repeat = 'list';
-    if (!Array.isArray(st.music.favSongs)) st.music.favSongs = [];
-    if (!Array.isArray(st.music.favPlaylists)) st.music.favPlaylists = [];
-    if (!Array.isArray(st.music.pushes)) st.music.pushes = [];
+    /* listen-together (一起听歌) was removed */
+    if ('music' in st) delete st.music;
+    if ('musicBg' in st.settings) delete st.settings.musicBg;
+    if ('pushRate' in st.settings) delete st.settings.pushRate;
+    if ('collectRate' in st.settings) delete st.settings.collectRate;
     if (!st.album || typeof st.album !== 'object') st.album = {groups:['默认'], photos:[]};
     if (!Array.isArray(st.album.groups)) st.album.groups = [];
     const albumGroups = [];
@@ -361,8 +345,6 @@
     if (st.settings.recallRate == null) st.settings.recallRate = 10;
     if (st.settings.callRate == null) st.settings.callRate = 10;
     if (st.settings.patRate == null) st.settings.patRate = 4;
-    if (st.settings.pushRate == null) st.settings.pushRate = 10;
-    if (st.settings.collectRate == null) st.settings.collectRate = 5;
     if (st.settings.albumSendRate == null) st.settings.albumSendRate = 8;
     if (st.settings.stickerRate == null) st.settings.stickerRate = 20;
     if (st.settings.replyCountMin == null) st.settings.replyCountMin = 1;

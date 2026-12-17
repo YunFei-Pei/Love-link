@@ -562,7 +562,6 @@
     {key:'mail', name:'信箱', icon:'mail', cls:'g-plum'},
     {key:'sleep', name:'一起睡觉', icon:'moon', cls:'g-violet'},
     {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
-    {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
     {key:'album', name:'相册', icon:'camera', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
@@ -604,7 +603,6 @@
           const bgStyle = set.statusImage ? `background-image:url('${esc(set.statusImage)}')` : '';
           const sleepBgStyle = set.sleepWallpaper ? `background-image:url('${esc(set.sleepWallpaper)}')` : '';
           const studyBgStyle = set.studyWallpaper ? `background-image:url('${esc(set.studyWallpaper)}')` : '';
-          const musicBgStyle = set.musicBg ? `background-image:url('${esc(set.musicBg)}')` : '';
           const callVoiceBgStyle = set.callVoiceBg ? `background-image:url('${esc(set.callVoiceBg)}')` : '';
           content.innerHTML = `<div class="beautify-wrap">
             <div class="beautify-card small">
@@ -624,13 +622,12 @@
 
             <div class="beautify-card small">
               <div class="beautify-head">
-                <h3>一起睡觉 · 一起学习 · 一起听歌</h3>
+                <h3>一起睡觉 · 一起学习</h3>
                 <span class="bh-note">壁纸</span>
               </div>
               <div class="tg-bg-grid">
                 <div class="tg-bg-tile sleep" style="${sleepBgStyle}"><span>睡觉</span></div>
                 <div class="tg-bg-tile study" style="${studyBgStyle}"><span>学习</span></div>
-                <div class="tg-bg-tile music" style="${musicBgStyle}"><span>听歌</span></div>
               </div>
               <div class="beautify-actions">
                 <button class="btn sm primary" id="pickSleepBg">${LL.icon('upload')}睡觉壁纸</button>
@@ -639,10 +636,6 @@
               <div class="beautify-actions">
                 <button class="btn sm primary" id="pickStudyBg">${LL.icon('upload')}学习壁纸</button>
                 <button class="btn sm ghost" id="clearStudyBg">清除</button>
-              </div>
-              <div class="beautify-actions">
-                <button class="btn sm primary" id="pickMusicBg">${LL.icon('upload')}听歌背景</button>
-                <button class="btn sm ghost" id="clearMusicBg">清除</button>
               </div>
             </div>
 
@@ -857,8 +850,6 @@
           content.querySelector('#clearSleepBg').onclick = () => clearTogetherBg('sleepWallpaper');
           content.querySelector('#pickStudyBg').onclick = () => pickTogetherBg('studyWallpaper');
           content.querySelector('#clearStudyBg').onclick = () => clearTogetherBg('studyWallpaper');
-          content.querySelector('#pickMusicBg').onclick = () => pickTogetherBg('musicBg');
-          content.querySelector('#clearMusicBg').onclick = () => clearTogetherBg('musicBg');
           const pickCallBg = async (which) => {
             const img = await LL.pickImage({max: 1600, quality:.86, aspect: 9/16});
             if (!img) return;
@@ -969,7 +960,7 @@
 
           <div class="data-card">
             <h3>${LL.icon('download')}全量备份</h3>
-            <p>包括聊天、信箱、一起睡觉、一起学习、一起听歌、相册、字卡、表情、拍一拍、状态、问卷、形象与全部设置。</p>
+            <p>包括聊天、信箱、一起睡觉、一起学习、相册、字卡、表情、拍一拍、状态、问卷、形象与全部设置。</p>
             <div class="data-actions">
               <button class="btn primary" id="exportAll">${LL.icon('download')}导出</button>
               <button class="btn" id="importAll">${LL.icon('upload')}导入</button>

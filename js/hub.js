@@ -9,7 +9,6 @@
     {key:'mail', name:'信箱', icon:'mail', cls:'g-plum'},
     {key:'sleep', name:'一起睡觉', icon:'moon', cls:'g-violet'},
     {key:'study', name:'一起学习', icon:'book', cls:'g-mint'},
-    {key:'music', name:'一起听歌', icon:'music', cls:'g-gold'},
     {key:'q', name:'问卷', icon:'clipboard', cls:'g-rose'},
     {key:'album', name:'相册', icon:'camera', cls:'g-amber'},
     {key:'pat', name:'拍一拍', icon:'hand', cls:'g-peach'},
@@ -331,7 +330,6 @@
     if (key === 'mail'){ if (LL.mail) LL.mail.open(); return; }
     if (key === 'sleep'){ if (LL.together) LL.together.openSleep(); return; }
     if (key === 'study'){ if (LL.together) LL.together.openStudy(); return; }
-    if (key === 'music'){ if (LL.music) LL.music.open(); return; }
     if (key === 'anniv'){ openAnniv(); return; }
     if (key === 'q'){ apps.openQuestionnaire(); return; }
     if (key === 'settings'){ apps.openSettings(); return; }

@@ -968,7 +968,4 @@ input[type="range"]::-moz-range-thumb{width:18px;height:18px;border:2px solid va
 :root[data-theme="dark"][data-scheme="mono"] .btn.primary,
 :root[data-theme="dark"][data-scheme="mono"] .anniv-fab,
 :root[data-theme="dark"][data-scheme="mono"] .anniv-card.on .anniv-check,
-:root[data-theme="dark"][data-scheme="mono"] .mseg .seg-btn.active i,
-:root[data-theme="dark"][data-scheme="mono"] .manage-bar .m-done,
-:root[data-theme="dark"][data-scheme="mono"] .ms-add,
-:root[data-theme="dark"][data-scheme="mono"] .ms-try.on{color:#111111}
+:root[data-theme="dark"][data-scheme="mono"] .manage-bar .m-done{color:#111111}
